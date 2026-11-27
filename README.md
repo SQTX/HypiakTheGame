@@ -22,7 +22,7 @@ npm run dev                                 # http://127.0.0.1:3000
 npm test
 ```
 
-Loginy i PIN-y kont testowych (`admin`, `gracz1`, ...) są w `seed-accounts.txt` (plik poza gitem).
+Konta testowe mają stałe PIN-y: `admin` / `0000`, `gracz1` / `1111`, `gracz2` / `2222` … `gracz10` / `1010` (lista też w `seed-accounts.txt`, plik poza gitem).
 `.env` jest opcjonalny (`cp .env.example .env`). Seed odmawia nadpisania bazy, która nie powstała z seeda
 (`--force` to wymusza) i nie działa przy `NODE_ENV=production`.
 

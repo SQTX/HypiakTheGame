@@ -90,9 +90,11 @@ function buildSchedule() {
   return schedule;
 }
 
-// Konta: admin też gra (D13).
-const accounts = [{ login: 'admin', displayName: 'Admin', isAdmin: true }];
-for (let i = 1; i <= 10; i++) accounts.push({ login: `gracz${i}`, displayName: `Gracz ${i}`, isAdmin: false });
+// Konta: admin też gra (D13). Stałe PIN-y testowe — ponowne seedowanie ich nie zmienia
+// (to tylko baza deweloperska; seed odmawia pracy na produkcji). admin 0000, graczN: N powtórzone do 4 cyfr.
+const devPin = (n) => String(n).repeat(4).slice(0, 4);
+const accounts = [{ login: 'admin', displayName: 'Admin', isAdmin: true, pin: '0000' }];
+for (let i = 1; i <= 10; i++) accounts.push({ login: `gracz${i}`, displayName: `Gracz ${i}`, isAdmin: false, pin: devPin(i) });
 for (const a of accounts) {
   const { id, pin } = createUser(db, a, now);
   a.id = id;
