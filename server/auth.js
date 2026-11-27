@@ -151,6 +151,6 @@ export function purgeExpired(db, now) {
     `DELETE FROM login_attempts
      WHERE ((locked_until IS NULL OR locked_until < ?) AND (first_failed_at IS NULL OR first_failed_at < ?)
             AND (key NOT LIKE 'login:%' OR lock_count = 0))
-        OR (key LIKE 'login:%' AND locked_until < ?)`,
+        OR (key LIKE 'login:%' AND COALESCE(locked_until, first_failed_at) < ?)`,
   ).run(iso, windowStart, dayAgo);
 }

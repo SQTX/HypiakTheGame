@@ -204,3 +204,13 @@ test('openDb migrates a login_attempts table lacking lock_count', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('purgeExpired deletes login rows with lock history but no lock once 24h stale', () => withApp(async (t) => {
+  const now = t.clock.now();
+  const iso = (ms) => new Date(now.getTime() + ms).toISOString();
+  const a = t.db.prepare('INSERT INTO login_attempts (key, failed_count, first_failed_at, locked_until, lock_count) VALUES (?, 2, ?, NULL, 2)');
+  a.run('login:stale', iso(-25 * 3600_000));
+  a.run('login:recent', iso(-3600_000));
+  purgeExpired(t.db, now);
+  assert.deepEqual(t.db.prepare('SELECT key FROM login_attempts').all().map((r) => r.key), ['login:recent']);
+}));
