@@ -129,3 +129,13 @@ export function recordFailure(db, { loginKey, ipKey }, now) {
 export function clearFailures(db, key) {
   db.prepare('DELETE FROM login_attempts WHERE key = ?').run(key);
 }
+
+export function purgeExpired(db, now) {
+  const iso = now.toISOString();
+  const windowStart = new Date(now.getTime() - LOCK_MS).toISOString();
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(iso);
+  db.prepare(
+    `DELETE FROM login_attempts
+     WHERE (locked_until IS NULL OR locked_until < ?) AND (first_failed_at IS NULL OR first_failed_at < ?)`,
+  ).run(iso, windowStart);
+}

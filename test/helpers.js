@@ -1,14 +1,14 @@
 import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
+import { createMusicProvider } from '../server/music/index.js';
 
-export async function startTestApp({ now = new Date('2026-12-01T12:00:00Z') } = {}) {
+export async function startTestApp({ now = new Date('2026-12-01T12:00:00Z'), music = createMusicProvider({}) } = {}) {
   const db = openDb(':memory:');
   let current = now;
   const clock = {
     now: () => new Date(current),
     set: (date) => { current = new Date(date); },
   };
-  const music = null; // provider muzyczny dochodzi w Task 5
   const app = createApp({ db, music, clock });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
