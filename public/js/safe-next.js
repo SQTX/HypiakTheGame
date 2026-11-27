@@ -10,7 +10,10 @@ export function safeNext(raw, origin) {
   try {
     const url = new URL(raw, origin);
     if (url.origin !== origin || url.pathname.startsWith('/login.html')) return '/';
-    return url.pathname + url.search + url.hash;
+    const out = url.pathname + url.search + url.hash;
+    // Normalizacja kropek („/.//x”, „/a/..//x”, „/%2e//x”) potrafi dać „//host” — to adres protokołowo-względny.
+    if (out[0] !== '/' || out[1] === '/' || out[1] === '\\') return '/';
+    return out;
   } catch {
     return '/';
   }

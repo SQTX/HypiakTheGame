@@ -29,6 +29,21 @@ test('safeNext przepuszcza tylko ścieżki tej samej strony', () => {
   }
 });
 
+test('safeNext odrzuca wynik protokołowo-względny po normalizacji kropek w ścieżce', () => {
+  const cases = [
+    ['/.//evil.com', '/'],
+    ['/a/..//evil.com', '/'],
+    ['/%2e//evil.com', '/'],
+    ['/%2E%2E//evil.com', '/'],
+    ['/./\\evil.com', '/'],
+    // zakodowane ukośniki zostają zwykłą ścieżką tej samej strony
+    ['/%2F%2Fevil.com', '/%2F%2Fevil.com'],
+  ];
+  for (const [raw, expected] of cases) {
+    assert.equal(safeNext(raw, ORIGIN), expected, `safeNext(${JSON.stringify(raw)})`);
+  }
+});
+
 test('safeNext odrzuca zakodowany tabulator po dekodowaniu przez URLSearchParams', () => {
   const raw = new URLSearchParams('next=%2F%09%2Fevil.com').get('next');
   assert.equal(raw, '/\t/evil.com');
