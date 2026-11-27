@@ -46,6 +46,16 @@ function append(el, children) {
   }
 }
 
+// ---------- liczebniki ----------
+
+/** Polska odmiana po liczbie: plural(1,'kategorię','kategorie','kategorii') → 'kategorię'; 2-4 (bez 12-14) → few; reszta → many. */
+export function plural(n, one, few, many) {
+  if (n === 1) return one;
+  const tens = n % 100;
+  const units = n % 10;
+  return units >= 2 && units <= 4 && !(tens >= 12 && tens <= 14) ? few : many;
+}
+
 // ---------- daty ----------
 
 const formatters = new Map();

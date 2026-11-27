@@ -480,6 +480,10 @@ fieldset { margin: 0; min-width: 0; }
 /* ---------- piosenki i rankingi (fazy 3–4) ---------- */
 .song-card { display: flex; flex-direction: column; gap: var(--space-3); }
 .song-card__body { display: flex; flex-direction: column; gap: var(--space-3); }
+/* Kilka piosenek w jednej kategorii: każde miejsce oddzielone kreską. */
+.song-slot { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.song-slot--multi + .song-slot--multi { border-top: 1px solid var(--border); padding-top: var(--space-3); }
+.song-slot__label { margin: 0; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
 
 .cover {
   flex: none;
@@ -512,6 +516,7 @@ fieldset { margin: 0; min-width: 0; }
   cursor: pointer;
 }
 .result:hover { border-color: var(--accent); }
+.result:disabled { opacity: 0.55; cursor: default; border-color: var(--border); }
 
 .rank-section { display: flex; flex-direction: column; gap: var(--space-4); }
 
@@ -688,6 +693,28 @@ body[data-category] { background: var(--category-bg, var(--bg)); background-atta
 .btn--danger-solid:disabled { opacity: 0.5; }
 .danger-zone { border-color: var(--danger); }
 .hint { color: var(--muted); font-size: 0.875rem; }
+
+/* Zakładka „Start gry”: lista kontrolna. */
+.setup-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.setup-step__head { display: flex; align-items: center; gap: var(--space-3); }
+.setup-step__title { margin: 0; }
+.setup-step__summary { margin: 0; }
+.setup-step__sub { margin: 0; font-size: 1rem; }
+.setup-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.setup-mark--ok { background: var(--ok-soft); color: var(--ok); }
+.setup-mark--warn { background: var(--danger-soft); color: var(--danger); }
+.setup-rules, .setup-dates { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-4); margin: 0; }
+.setup-rules dd, .setup-dates dd { margin: 0; text-align: right; font-weight: 600; }
+.setup-dates__bad { color: var(--danger); }
+.chip-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .new-pin { font-size: 2rem; font-weight: 700; letter-spacing: 0.3em; color: var(--ok); font-variant-numeric: tabular-nums; }
 .pin { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.15em; }
 .input--inline { width: 7.5em; min-height: 40px; }

@@ -1,14 +1,14 @@
-// Faza 1 — gracz zgłasza do 3 kategorii (nazwa + opcjonalny opis). Jeden przycisk „Zapisz” zapisuje wszystkie.
+// Faza 1 — gracz zgłasza do N kategorii (N = settings.categoriesPerPlayer z /api/state, domyślnie 3;
+// nazwa + opcjonalny opis). Jeden przycisk „Zapisz” zapisuje wszystkie.
 // Wyczyszczenie nazwy zapisanej kategorii = jej usunięcie przy zapisie.
 
-import { errorMessage, errorView, h, loadingView, toast } from '../ui.js';
+import { errorMessage, errorView, h, loadingView, plural, toast } from '../ui.js';
 
-const SLOTS = 3;
+const DEFAULT_SLOTS = 3;
 const MAX_NAME = 80;
 const MAX_DESCRIPTION = 200;
 
 const ERRORS = {
-  too_many: `Możesz zgłosić najwyżej ${SLOTS} kategorie.`,
   bad_name: `Nazwa kategorii musi mieć od 1 do ${MAX_NAME} znaków.`,
   bad_description: `Opis może mieć najwyżej ${MAX_DESCRIPTION} znaków.`,
   bad_body: 'Nieprawidłowe dane formularza. Odśwież stronę i spróbuj ponownie.',
@@ -31,7 +31,10 @@ export function mount(container, ctx) {
 }
 
 function renderForm(container, ctx, initial, reload) {
-  const slots = Array.from({ length: SLOTS }, (_, i) => createSlot(i));
+  const limit = ctx.state.settings?.categoriesPerPlayer ?? DEFAULT_SLOTS;
+  // Więcej zapisanych niż limit (limit zmieniony po zgłoszeniu) — pokazujemy wszystkie, żeby nic nie zniknęło po cichu.
+  const slots = Array.from({ length: Math.max(limit, initial.length) }, (_, i) => createSlot(i));
+  const messages = { ...ERRORS, too_many: `Możesz zgłosić najwyżej ${limit} ${plural(limit, 'kategorię', 'kategorie', 'kategorii')}.` };
   const savedCount = h('strong', null);
   const dirtyNote = h('span', { class: 'action-bar__note', 'aria-live': 'polite' });
   const submit = h('button', { type: 'submit', class: 'btn btn--primary btn--block' }, 'Zapisz');
@@ -81,7 +84,7 @@ function renderForm(container, ctx, initial, reload) {
       toast('Zapisano');
     } catch (err) {
       if (ctx.signal.aborted || err.handled) return;
-      toast(errorMessage(err, ERRORS), { type: 'error', duration: 5000 });
+      toast(errorMessage(err, messages), { type: 'error', duration: 5000 });
       if (err.code === 'bad_category') reload();
     } finally {
       submit.disabled = false;
@@ -106,10 +109,12 @@ function renderForm(container, ctx, initial, reload) {
         h(
           'p',
           { class: 'muted' },
-          `Zgłoś do ${SLOTS} pomysłów na kategorie muzyczne, np. „Piosenki na długą drogę”. `,
+          limit === 1
+            ? 'Zgłoś jeden pomysł na kategorię muzyczną, np. „Piosenki na długą drogę”. '
+            : `Zgłoś do ${limit} ${plural(limit, 'pomysłu', 'pomysłów', 'pomysłów')} na kategorie muzyczne, np. „Piosenki na długą drogę”. `,
           'Inni gracze ocenią je anonimowo. Do końca fazy możesz je zmieniać.',
         ),
-        h('p', { class: 'intro__progress' }, 'Zapisane: ', savedCount, ` z ${SLOTS}`),
+        h('p', { class: 'intro__progress' }, 'Zapisane: ', savedCount, ` z ${limit}`),
       ),
       form,
     ),

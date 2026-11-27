@@ -2,7 +2,7 @@
 
 import { PHASE_LABELS, errorMessage, errorView, formatDate, h, loadingView, toast } from '../ui.js';
 
-const SCHEDULE_KEYS = [
+export const SCHEDULE_KEYS = [
   ['categories_submit', 'Koniec zgłaszania kategorii'],
   ['categories_vote', 'Koniec głosowania na kategorie'],
   ['songs_submit', 'Koniec zgłaszania piosenek'],
@@ -10,7 +10,7 @@ const SCHEDULE_KEYS = [
   ['reveal', 'Ogłoszenie wyników'],
 ];
 
-const SCHEDULE_ERRORS = {
+export const SCHEDULE_ERRORS = {
   bad_body: 'Nieprawidłowe dane harmonogramu.',
   bad_date: 'Któraś z dat jest nieprawidłowa.',
   schedule_order: 'Terminy muszą być w kolejności: zgłaszanie kategorii → głosowanie na kategorie → zgłaszanie piosenek → głosowanie na piosenki → ogłoszenie wyników.',

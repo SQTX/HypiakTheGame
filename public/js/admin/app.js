@@ -4,7 +4,8 @@
 //   export function mount(container, ctx)   // może być async
 //     ctx.api    — api(method, path, body) z już podpiętym ctx.signal;
 //     ctx.signal — AbortSignal przerwany przy zmianie zakładki (zatrzymaj timery, ignoruj spóźnione odpowiedzi);
-//     ctx.me     — zalogowany użytkownik.
+//     ctx.me     — zalogowany użytkownik;
+//     ctx.selectTab(id) — przełącza na inną zakładkę (np. 'users', 'game').
 
 import { api } from '../api.js';
 import { errorView, h, loadingView } from '../ui.js';
@@ -12,10 +13,12 @@ import * as categories from './categories.js';
 import * as game from './game.js';
 import * as progress from './progress.js';
 import * as results from './results.js';
+import * as setup from './setup.js';
 import * as songs from './songs.js';
 import * as users from './users.js';
 
 const TABS = [
+  { id: 'setup', label: 'Start gry', module: setup },
   { id: 'users', label: 'Gracze', module: users },
   { id: 'game', label: 'Gra', module: game },
   { id: 'progress', label: 'Postęp', module: progress },
@@ -28,12 +31,26 @@ const STORAGE_KEY = 'hypiak-admin-tab';
 const root = document.getElementById('app');
 let controller = null;
 
+const DEFAULT_TAB = 'users';
+
 function savedTab() {
   try {
     const id = localStorage.getItem(STORAGE_KEY);
-    return TABS.some((t) => t.id === id) ? id : TABS[0].id;
+    return TABS.some((t) => t.id === id) ? id : null;
   } catch {
-    return TABS[0].id;
+    return null;
+  }
+}
+
+// Bez zapamiętanej zakładki: przed startem gry „Start gry”, potem „Gracze”.
+async function initialTab() {
+  const saved = savedTab();
+  if (saved) return saved;
+  try {
+    const { phase } = await api('GET', '/api/admin/game');
+    return phase === 'setup' ? 'setup' : DEFAULT_TAB;
+  } catch {
+    return DEFAULT_TAB;
   }
 }
 
@@ -75,7 +92,12 @@ async function start() {
     controller?.abort();
     controller = new AbortController();
     const { signal } = controller;
-    const ctx = { me, signal, api: (method, path, body) => api(method, path, body, { signal }) };
+    const ctx = {
+      me,
+      signal,
+      api: (method, path, body) => api(method, path, body, { signal }),
+      selectTab: (tabId) => select(tabId, { focus: true }),
+    };
     const tab = TABS.find((t) => t.id === id);
     main.setAttribute('aria-labelledby', `tab-${id}`);
     main.replaceChildren();
@@ -125,7 +147,7 @@ async function start() {
     ),
     main,
   );
-  select(savedTab());
+  select(await initialTab());
 }
 
 start();

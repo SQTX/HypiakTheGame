@@ -2,12 +2,15 @@
 
 import { PHASE_LABELS, errorView, h, loadingView } from '../ui.js';
 
+// Piosenek do zgłoszenia przez jednego gracza: kategorie × songsPerCategory.
+const songSlots = (totals) => totals.qualified * (totals.songsPerCategory ?? 1);
+
 // Czy aktywny gracz jeszcze nie zrobił nic wymaganego w danej fazie.
 function missing(phase, p, totals) {
   switch (phase) {
     case 'categories_submit': return p.categories === 0;
     case 'categories_vote': return p.categoryVotes === 0;
-    case 'songs_submit': return p.songs < totals.qualified;
+    case 'songs_submit': return p.songs < songSlots(totals);
     case 'songs_vote': return p.rankings < totals.qualified;
     default: return false;
   }
@@ -34,7 +37,7 @@ export async function mount(container, ctx) {
         h('td', { 'data-label': 'Gracz' }, p.displayName, !p.active && ' (nieaktywny)', lacks && h('span', { class: 'badge badge--danger', style: { marginLeft: '8px' } }, 'brak')),
         h('td', { class: 'num', 'data-label': 'Kategorie' }, p.categories),
         h('td', { class: 'num', 'data-label': 'Oceny kategorii' }, p.categoryVotes),
-        h('td', { class: 'num', 'data-label': 'Piosenki' }, of(p.songs, totals.qualified)),
+        h('td', { class: 'num', 'data-label': 'Piosenki' }, of(p.songs, songSlots(totals))),
         h('td', { class: 'num', 'data-label': 'Rankingi' }, of(p.rankings, totals.qualified)),
       );
     });

@@ -18,6 +18,7 @@ PM2 + nginx na VPS.
 npm install
 npm run seed -- --phase=categories_submit   # dane testowe; fazy: setup, categories_submit, categories_vote,
                                             # categories_select, songs_submit, songs_vote, closed
+                                            # zasady: --categories=<1-10> (kategorii na gracza), --songs=<1-5> (piosenek na kategorię)
 npm run dev                                 # http://127.0.0.1:3000
 npm test
 ```

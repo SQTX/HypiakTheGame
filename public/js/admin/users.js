@@ -2,7 +2,7 @@
 
 import { errorMessage, errorView, h, loadingView, toast } from '../ui.js';
 
-const ERRORS = {
+export const USER_ERRORS = {
   bad_login: 'Login: 2–32 znaków — małe litery, cyfry, kropka, myślnik lub podkreślnik.',
   bad_pin: 'PIN musi mieć dokładnie 4 cyfry.',
   login_taken: 'Taki login już istnieje.',
@@ -41,7 +41,7 @@ export async function mount(container, ctx) {
       if (okText) toast(okText);
     } catch (err) {
       if (ctx.signal.aborted || err.handled) return false;
-      toast(errorMessage(err, ERRORS), { type: 'error' });
+      toast(errorMessage(err, USER_ERRORS), { type: 'error' });
       await load();
       return false;
     }
@@ -69,7 +69,7 @@ export async function mount(container, ctx) {
         onsubmit: async (event) => {
           event.preventDefault();
           if (!/^\d{4}$/.test(input.value)) {
-            toast(ERRORS.bad_pin, { type: 'error' });
+            toast(USER_ERRORS.bad_pin, { type: 'error' });
             return;
           }
           save.disabled = true;
@@ -165,7 +165,7 @@ export async function mount(container, ctx) {
             await load();
           } catch (err) {
             if (ctx.signal.aborted || err.handled) return;
-            error.textContent = errorMessage(err, ERRORS);
+            error.textContent = errorMessage(err, USER_ERRORS);
             error.hidden = false;
           } finally {
             submit.disabled = false;

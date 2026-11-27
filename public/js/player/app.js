@@ -3,7 +3,7 @@
 // Kontrakt widoku fazy (moduł w public/js/player/):
 //   export function mount(container, ctx)
 //     container — pusty <main>, widok wypełnia go sam;
-//     ctx.state   — odpowiedź GET /api/state (user, phase, endsAt, serverNow, progress, revealAt);
+//     ctx.state   — odpowiedź GET /api/state (user, phase, endsAt, serverNow, progress, settings, revealAt);
 //     ctx.api     — jak api() z /js/api.js, ale błąd 409 wrong_phase sam przeładowuje stan
 //                   (taki błąd ma err.handled === true — widok wtedy nic nie pokazuje);
 //     ctx.refresh — ponownie wczytuje stan i przerysowuje cały ekran;
