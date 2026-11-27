@@ -14,15 +14,21 @@ function mapTrack(t) {
   };
 }
 
-export function createSpotifyProvider({ clientId, clientSecret, fetch = globalThis.fetch, now = () => Date.now() }) {
+export function createSpotifyProvider({ clientId, clientSecret, fetch = globalThis.fetch, now = () => Date.now(), timeoutMs = 8000 }) {
   let token = null;
   let tokenExpiresAt = 0;
 
+  // Loguje wyłącznie status (nigdy nagłówków, treści ani sekretów).
+  function fail(status) {
+    console.error('[hypiak] spotify', status);
+    return new HttpError(502, 'music_unavailable');
+  }
+
   async function call(url, init) {
     try {
-      return await fetch(url, init);
-    } catch {
-      throw new HttpError(502, 'music_unavailable');
+      return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    } catch (err) {
+      throw fail(err?.name === 'TimeoutError' || err?.name === 'AbortError' ? 'timeout' : 'network');
     }
   }
 
@@ -36,17 +42,22 @@ export function createSpotifyProvider({ clientId, clientSecret, fetch = globalTh
       },
       body: 'grant_type=client_credentials',
     });
-    if (!res.ok) throw new HttpError(502, 'music_unavailable');
+    if (!res.ok) throw fail(res.status);
     const data = await res.json().catch(() => null);
-    if (!data?.access_token) throw new HttpError(502, 'music_unavailable');
+    if (!data?.access_token) throw fail(res.status);
+    const ttl = Number(data.expires_in);
     token = data.access_token;
-    tokenExpiresAt = now() + (Number(data.expires_in) - 60) * 1000;
+    tokenExpiresAt = now() + ((Number.isFinite(ttl) && ttl > 0 ? ttl : 3600) - 60) * 1000;
     return token;
   }
 
   async function api(url) {
-    const res = await call(url, { headers: { Authorization: `Bearer ${await getToken()}` } });
-    if (res.status === 401) token = null;
+    let res = await call(url, { headers: { Authorization: `Bearer ${await getToken()}` } });
+    if (res.status === 401) {
+      // Token mógł zostać unieważniony — jedna ponowna próba ze świeżym tokenem.
+      token = null;
+      res = await call(url, { headers: { Authorization: `Bearer ${await getToken()}` } });
+    }
     return res;
   }
 
@@ -54,18 +65,18 @@ export function createSpotifyProvider({ clientId, clientSecret, fetch = globalTh
     name: 'spotify',
     async search(q) {
       const res = await api(`https://api.spotify.com/v1/search?type=track&market=PL&limit=10&q=${encodeURIComponent(q)}`);
-      if (!res.ok) throw new HttpError(502, 'music_unavailable');
+      if (!res.ok) throw fail(res.status);
       const data = await res.json().catch(() => null);
-      if (!data) throw new HttpError(502, 'music_unavailable');
+      if (!data) throw fail(res.status);
       return (data.tracks?.items ?? []).map(mapTrack);
     },
     async getTrack(id) {
       if (typeof id !== 'string' || !ID_RE.test(id)) return null;
       const res = await api(`https://api.spotify.com/v1/tracks/${id}?market=PL`);
       if (res.status === 404 || res.status === 400) return null;
-      if (!res.ok) throw new HttpError(502, 'music_unavailable');
+      if (!res.ok) throw fail(res.status);
       const data = await res.json().catch(() => null);
-      if (!data) throw new HttpError(502, 'music_unavailable');
+      if (!data) throw fail(res.status);
       return mapTrack(data);
     },
   };

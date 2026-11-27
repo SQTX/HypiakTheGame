@@ -159,3 +159,63 @@ test('purgeExpired removes expired sessions and stale login attempts only', () =
   assert.deepEqual(t.db.prepare('SELECT token FROM sessions').all().map((r) => r.token), ['new']);
   assert.deepEqual(t.db.prepare('SELECT key FROM login_attempts ORDER BY key').all().map((r) => r.key), ['fresh', 'locked']);
 }));
+
+const tokenOrItems = (items = [sample]) => (url) =>
+  url.includes('accounts.spotify.com') ? { body: { access_token: 'T', expires_in: 3600 } } : { body: { tracks: { items } } };
+
+test('spotify: every request carries an abort signal; timeout/network error -> 502 music_unavailable', async () => {
+  const f = fakeFetch(tokenOrItems());
+  await createSpotifyProvider({ clientId: 'i', clientSecret: 's', fetch: f }).search('abc');
+  assert.equal(f.calls.length, 2);
+  for (const c of f.calls) assert.ok(c.opts.signal instanceof AbortSignal);
+
+  const hang = (url, opts) => new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(opts.signal.reason)));
+  const slow = createSpotifyProvider({ clientId: 'i', clientSecret: 's', fetch: hang, timeoutMs: 20 });
+  await assert.rejects(slow.search('abc'), { status: 502, code: 'music_unavailable' });
+});
+
+test('spotify: 401 from API clears token and retries once with a fresh one', async () => {
+  let tokens = 0;
+  const seen = [];
+  const f = fakeFetch((url, opts) => {
+    if (url.includes('accounts.spotify.com')) return { body: { access_token: `T${++tokens}`, expires_in: 3600 } };
+    seen.push(opts.headers.Authorization);
+    return seen.length === 1 ? { status: 401 } : { body: { tracks: { items: [sample] } } };
+  });
+  const p = createSpotifyProvider({ clientId: 'i', clientSecret: 's', fetch: f });
+  const r = await p.search('abc');
+  assert.equal(r.length, 1);
+  assert.deepEqual(seen, ['Bearer T1', 'Bearer T2']);
+
+  const always401 = fakeFetch((url) => (url.includes('accounts') ? { body: { access_token: 'T', expires_in: 3600 } } : { status: 401 }));
+  await assert.rejects(createSpotifyProvider({ clientId: 'i', clientSecret: 's', fetch: always401 }).search('abc'), { status: 502 });
+  assert.equal(always401.calls.filter((c) => c.url.includes('/v1/search')).length, 2);
+});
+
+test('spotify: non-numeric expires_in falls back to 3600 s (token still cached)', async () => {
+  let t = 0;
+  const f = fakeFetch((url) =>
+    url.includes('accounts.spotify.com') ? { body: { access_token: 'T', expires_in: 'soon' } } : { body: { tracks: { items: [] } } });
+  const p = createSpotifyProvider({ clientId: 'i', clientSecret: 's', fetch: f, now: () => t });
+  await p.search('abc');
+  t += 1000;
+  await p.search('abc');
+  assert.equal(f.calls.filter((c) => c.url.includes('accounts')).length, 1);
+});
+
+test('spotify: failures are logged with status only', async () => {
+  const logged = [];
+  const orig = console.error;
+  console.error = (...a) => logged.push(a);
+  try {
+    const f = fakeFetch((url) => (url.includes('accounts') ? { body: { access_token: 'SECRET', expires_in: 3600 } } : { status: 503, body: { error: 'x' } }));
+    await assert.rejects(createSpotifyProvider({ clientId: 'i', clientSecret: 'topsecret', fetch: f }).search('abc'));
+  } finally { console.error = orig; }
+  assert.deepEqual(logged, [['[hypiak] spotify', 503]]);
+});
+
+test('factory treats whitespace-only keys as unset', () => {
+  assert.equal(createMusicProvider({ SPOTIFY_CLIENT_ID: '  ', SPOTIFY_CLIENT_SECRET: 'b' }).name, 'mock');
+  assert.equal(createMusicProvider({ SPOTIFY_CLIENT_ID: 'a', SPOTIFY_CLIENT_SECRET: '\t\n' }).name, 'mock');
+  assert.equal(createMusicProvider({ SPOTIFY_CLIENT_ID: ' a ', SPOTIFY_CLIENT_SECRET: ' b ' }).name, 'spotify');
+});
