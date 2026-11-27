@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import express from 'express';
-import { loadUser } from './auth.js';
+import { loadUser, requireAdmin, requireUser } from './auth.js';
+import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
 import { musicRouter } from './routes/music.js';
 import { playerRouter } from './routes/player.js';
@@ -31,7 +32,7 @@ export function createApp({ db, music, clock = { now: () => new Date() } }) {
   app.use('/api', authRouter);
   app.use('/api', musicRouter);
   app.use('/api', playerRouter);
-  // Pozostałe routery /api (admin) montowane są tutaj w kolejnych zadaniach.
+  app.use('/api/admin', requireUser, requireAdmin, adminRouter);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'not_found' });

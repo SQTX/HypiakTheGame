@@ -29,17 +29,38 @@ export function getGame(db) {
 export function setPhase(db, phase, { byUserId = null, now = new Date() } = {}) {
   const at = now.toISOString();
   const { phase: from } = db.prepare('SELECT phase FROM game WHERE id = 1').get();
-  db.prepare('UPDATE game SET phase = ?, updated_at = ? WHERE id = 1').run(phase, at);
-  db.prepare('INSERT INTO phase_log (from_phase, to_phase, by_user_id, at) VALUES (?, ?, ?, ?)').run(from, phase, byUserId, at);
+  const write = () => {
+    db.prepare('UPDATE game SET phase = ?, updated_at = ? WHERE id = 1').run(phase, at);
+    db.prepare('INSERT INTO phase_log (from_phase, to_phase, by_user_id, at) VALUES (?, ?, ?, ?)').run(from, phase, byUserId, at);
+  };
+  inTransaction(db, write);
+}
+
+// Owija fn w transakcję, chyba że wywołanie już jest w transakcji (wtedy tylko wykonuje fn).
+function inTransaction(db, fn) {
+  if (db.isTransaction) return fn();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 export function advanceIfDue(db, now) {
-  let { phase, schedule } = getGame(db);
-  while (AUTO_NEXT[phase] && schedule[phase] && Date.parse(schedule[phase]) <= now.getTime()) {
-    setPhase(db, AUTO_NEXT[phase], { byUserId: null, now });
-    phase = AUTO_NEXT[phase];
-  }
-  return phase;
+  const due = ({ phase, schedule }) => AUTO_NEXT[phase] && schedule[phase] && Date.parse(schedule[phase]) <= now.getTime();
+  if (!due(getGame(db))) return getGame(db).phase;
+  return inTransaction(db, () => {
+    let game = getGame(db);
+    while (due(game)) {
+      setPhase(db, AUTO_NEXT[game.phase], { byUserId: null, now });
+      game = getGame(db);
+    }
+    return game.phase;
+  });
 }
 
 export function validateSchedule(schedule) {
