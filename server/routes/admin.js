@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { clearLoginFailures, createUser } from '../auth.js';
-import { PHASES, SCHEDULE_KEYS, defaultSchedule, getGame, setPhase, setSchedule } from '../game/phases.js';
+import { inTransaction } from '../db.js';
+import { toCsv, formatNumber } from '../csv.js';
+import { PHASES, SCHEDULE_KEYS, advanceIfDue, defaultSchedule, getGame, requirePhase, setPhase, setSchedule } from '../game/phases.js';
+import { adminSongs, computeResults, rankingRows, resultsAccess, withPlaces } from '../game/results.js';
+import { qualifyCategories } from '../game/scoring.js';
 import { HttpError } from '../http-error.js';
 
 export const adminRouter = Router();
@@ -112,4 +116,207 @@ adminRouter.get('/progress', (req, res) => {
       players: one('SELECT COUNT(*) AS n FROM users WHERE active = 1'),
     },
   });
+});
+
+const MAX_NAME = 80;
+const MAX_DESCRIPTION = 200;
+const SCORE_PHASES = ['categories_select', 'songs_submit', 'songs_vote', 'closed'];
+
+const currentPhase = (req) => advanceIfDue(req.app.locals.db, req.app.locals.clock.now());
+
+function qualification(db) {
+  const cats = db.prepare("SELECT id, author_id FROM categories WHERE status = 'active' ORDER BY id").all();
+  const votes = db
+    .prepare("SELECT v.category_id, v.points FROM category_votes v JOIN categories c ON c.id = v.category_id WHERE c.status = 'active'")
+    .all();
+  return qualifyCategories(
+    cats.map((c) => ({ id: c.id, authorId: c.author_id })),
+    votes.map((v) => ({ categoryId: v.category_id, points: v.points })),
+  );
+}
+
+function listCategories(db, withScores) {
+  const scores = new Map(withScores ? qualification(db).map((q) => [q.id, q]) : []);
+  const rows = db
+    .prepare('SELECT c.*, u.display_name FROM categories c JOIN users u ON u.id = c.author_id ORDER BY c.id')
+    .all();
+  return rows.map((r) => {
+    const out = {
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      author: { id: r.author_id, displayName: r.display_name },
+      status: r.status,
+      qualified: r.qualified,
+    };
+    const q = scores.get(r.id);
+    if (q) Object.assign(out, { total: q.total, threes: q.threes, ones: q.ones, qualification: q.qualification });
+    return out;
+  });
+}
+
+adminRouter.get('/categories', (req, res) => {
+  const { db } = req.app.locals;
+  res.json({ categories: listCategories(db, SCORE_PHASES.includes(currentPhase(req))) });
+});
+
+const categoryId = (db, req) => {
+  const id = Number(req.params.id);
+  const row = Number.isInteger(id) ? db.prepare('SELECT id FROM categories WHERE id = ?').get(id) : undefined;
+  if (!row) throw new HttpError(404, 'not_found');
+  return id;
+};
+
+adminRouter.patch('/categories/:id', (req, res) => {
+  const { db } = req.app.locals;
+  const id = categoryId(db, req);
+  const body = req.body ?? {};
+  const changes = {};
+  if (body.name !== undefined) {
+    if (typeof body.name !== 'string') throw new HttpError(400, 'bad_name');
+    const name = body.name.trim();
+    if (name.length < 1 || name.length > MAX_NAME) throw new HttpError(400, 'bad_name');
+    changes.name = name;
+  }
+  if (body.description !== undefined) {
+    let description = null;
+    if (body.description !== null) {
+      if (typeof body.description !== 'string') throw new HttpError(400, 'bad_description');
+      description = body.description.trim();
+      if (description.length > MAX_DESCRIPTION) throw new HttpError(400, 'bad_description');
+      if (description === '') description = null;
+    }
+    changes.description = description;
+  }
+  const cols = Object.keys(changes);
+  if (cols.length) db.prepare(`UPDATE categories SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(changes), id);
+  res.json(listCategories(db, false).find((c) => c.id === id));
+});
+
+adminRouter.delete('/categories/:id', (req, res) => {
+  const { db } = req.app.locals;
+  const id = categoryId(db, req);
+  db.prepare("UPDATE categories SET status = 'rejected', qualified = NULL WHERE id = ?").run(id);
+  res.status(204).end();
+});
+
+const idList = (value) => {
+  if (!Array.isArray(value) || !value.every(Number.isInteger)) throw new HttpError(400, 'bad_body');
+  return value;
+};
+
+adminRouter.post('/categories/confirm', requirePhase('categories_select'), (req, res) => {
+  const { db, clock } = req.app.locals;
+  const body = req.body ?? {};
+  const extraIds = idList(body.extraIds ?? []);
+  const tieWinners = idList(body.tieWinners ?? []);
+  let deadline;
+  if (body.songsSubmitEndsAt !== undefined && body.songsSubmitEndsAt !== null) {
+    if (typeof body.songsSubmitEndsAt !== 'string' || Number.isNaN(Date.parse(body.songsSubmitEndsAt))) throw new HttpError(400, 'bad_date');
+    deadline = new Date(body.songsSubmitEndsAt).toISOString();
+  }
+  const now = clock.now();
+  const qualified = inTransaction(db, () => {
+    db.exec('UPDATE categories SET qualified = NULL');
+    const rows = qualification(db);
+    const tied = new Set(rows.filter((r) => r.qualification === 'tie').map((r) => r.id));
+    if (!tieWinners.every((id) => tied.has(id))) throw new HttpError(400, 'bad_tie');
+    const setQualified = db.prepare('UPDATE categories SET qualified = ? WHERE id = ?');
+    for (const r of rows.filter((x) => x.qualification === 'auto')) setQualified.run('auto', r.id);
+    const authors = new Set(rows.filter((r) => tied.has(r.id)).map((r) => r.authorId));
+    for (const author of authors) {
+      const winners = rows.filter((r) => r.authorId === author && tied.has(r.id) && tieWinners.includes(r.id));
+      if (winners.length !== 1) throw new HttpError(400, 'tie_unresolved');
+      setQualified.run('auto', winners[0].id);
+    }
+    for (const id of new Set(extraIds)) {
+      const row = db.prepare("SELECT qualified FROM categories WHERE id = ? AND status = 'active'").get(id);
+      if (!row || row.qualified !== null) throw new HttpError(400, 'bad_extra');
+      setQualified.run('extra', id);
+    }
+    if (deadline) setSchedule(db, { songs_submit: deadline });
+    const { songs_submit: ends } = getGame(db).schedule;
+    if (!ends || !(Date.parse(ends) > now.getTime() + 3_600_000)) throw new HttpError(400, 'needs_new_deadline');
+    setPhase(db, 'songs_submit', { byUserId: req.user.id, now });
+    return db.prepare('SELECT id FROM categories WHERE qualified IS NOT NULL ORDER BY id').all().map((r) => r.id);
+  });
+  res.json({ phase: 'songs_submit', qualified });
+});
+
+adminRouter.get('/songs', (req, res) => {
+  const { db } = req.app.locals;
+  const phase = currentPhase(req);
+  res.json({ categories: PHASES.indexOf(phase) >= PHASES.indexOf('songs_submit') ? adminSongs(db) : [] });
+});
+
+adminRouter.get('/results', (req, res) => {
+  const { db } = req.app.locals;
+  const access = resultsAccess(db, currentPhase(req), req.user.id);
+  res.json(access.locked ? { locked: true, voted: access.voted } : { locked: false, ...computeResults(db) });
+});
+
+const CSV_KINDS = {
+  categories: {
+    gate: (phase) => SCORE_PHASES.includes(phase),
+    columns: [['id', 'id'], ['nazwa', 'nazwa'], ['opis', 'opis'], ['autor', 'autor'], ['status', 'status'], ['kwalifikacja', 'kwalifikacja'], ['suma', 'suma'], ['trójki', 'trojki'], ['jedynki', 'jedynki']],
+    rows: (db) =>
+      listCategories(db, true).map((c) => ({
+        id: c.id, nazwa: c.name, opis: c.description, autor: c.author.displayName, status: c.status, kwalifikacja: c.qualified,
+        suma: c.total, trojki: c.threes, jedynki: c.ones,
+      })),
+  },
+  'category-votes': {
+    gate: (phase) => SCORE_PHASES.includes(phase),
+    columns: [['głosujący', 'voter'], ['kategoria', 'category'], ['autor kategorii', 'author'], ['punkty', 'points']],
+    rows: (db) =>
+      db
+        .prepare(
+          `SELECT vu.display_name AS voter, c.name AS category, au.display_name AS author, v.points
+           FROM category_votes v JOIN categories c ON c.id = v.category_id
+           JOIN users vu ON vu.id = v.voter_id JOIN users au ON au.id = c.author_id
+           WHERE c.status = 'active' ORDER BY v.voter_id, c.id`,
+        )
+        .all(),
+  },
+  songs: {
+    results: true,
+    columns: [['kategoria', 'category'], ['miejsce', 'place'], ['tytuł', 'title'], ['wykonawcy', 'artists'], ['album', 'album'], ['rok', 'year'], ['spotify_id', 'spotifyId'], ['zgłaszający', 'submitters'], ['punkty', 'points'], ['punkty na osobę', 'perSubmitter']],
+    rows: (db) =>
+      computeResults(db).categories.flatMap((c) =>
+        withPlaces(c.songs).map((s) => ({
+          category: c.name, place: s.place, title: s.track.title, artists: s.track.artists, album: s.track.album, year: s.track.year,
+          spotifyId: s.track.spotifyId, submitters: s.submitters.map((x) => x.displayName).join(', '),
+          points: formatNumber(s.points), perSubmitter: formatNumber(s.pointsPerSubmitter),
+        })),
+      ),
+  },
+  players: {
+    results: true,
+    columns: [['miejsce', 'place'], ['gracz', 'name'], ['login', 'login'], ['punkty', 'points']],
+    rows: (db) => {
+      const logins = new Map(db.prepare('SELECT id, login FROM users').all().map((u) => [u.id, u.login]));
+      return withPlaces(computeResults(db).players).map((p) => ({ place: p.place, name: p.displayName, login: logins.get(p.userId), points: formatNumber(p.points) }));
+    },
+  },
+  'song-rankings': {
+    results: true,
+    columns: [['głosujący', 'voter'], ['kategoria', 'category'], ['pozycja', 'position'], ['tytuł', 'title'], ['wykonawcy', 'artists'], ['spotify_id', 'spotifyId'], ['punkty', 'points']],
+    rows: (db) => rankingRows(db),
+  },
+};
+
+adminRouter.get('/export/:file', (req, res) => {
+  const { db } = req.app.locals;
+  const match = /^([a-z-]+)\.csv$/.exec(req.params.file);
+  const kind = match && Object.hasOwn(CSV_KINDS, match[1]) ? match[1] : null;
+  if (!kind) throw new HttpError(404, 'not_found');
+  const spec = CSV_KINDS[kind];
+  const phase = currentPhase(req);
+  const open = spec.results ? !resultsAccess(db, phase, req.user.id).locked : spec.gate(phase);
+  if (!open) throw new HttpError(409, 'export_locked');
+  const columns = spec.columns.map(([header, key]) => ({ header, key }));
+  res
+    .set('Content-Type', 'text/csv; charset=utf-8')
+    .set('Content-Disposition', `attachment; filename="hypiak-${kind}.csv"`)
+    .send(toCsv(spec.rows(db), columns));
 });

@@ -1,3 +1,4 @@
+import { inTransaction } from '../db.js';
 import { HttpError } from '../http-error.js';
 
 export const PHASES = ['setup', 'categories_submit', 'categories_vote', 'categories_select', 'songs_submit', 'songs_vote', 'closed'];
@@ -34,20 +35,6 @@ export function setPhase(db, phase, { byUserId = null, now = new Date() } = {}) 
     db.prepare('INSERT INTO phase_log (from_phase, to_phase, by_user_id, at) VALUES (?, ?, ?, ?)').run(from, phase, byUserId, at);
   };
   inTransaction(db, write);
-}
-
-// Owija fn w transakcję, chyba że wywołanie już jest w transakcji (wtedy tylko wykonuje fn).
-function inTransaction(db, fn) {
-  if (db.isTransaction) return fn();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
 }
 
 export function advanceIfDue(db, now) {
