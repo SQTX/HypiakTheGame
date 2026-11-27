@@ -49,26 +49,44 @@ function pruneBackups(dir, keepName) {
   const files = readdirSync(dir)
     .map((f) => ({ f, m: BACKUP_RE.exec(f) }))
     .filter((x) => x.m)
-    .map(({ f, m }) => ({ f, at: m[1], mtime: statSync(path.join(dir, f)).mtimeMs }))
+    .map(({ f, m }) => {
+      try {
+        const st = statSync(path.join(dir, f));
+        return st.isFile() ? { f, at: m[1], mtime: st.mtimeMs } : null;
+      } catch {
+        return null; // plik zniknął w międzyczasie albo brak dostępu — pomijamy
+      }
+    })
+    .filter(Boolean)
     // najnowsze na początku: znacznik czasu z nazwy, potem czas modyfikacji; właśnie zrobiona kopia zawsze zostaje
     .sort((a, b) => (a.f === keepName) - (b.f === keepName) || (a.at < b.at ? -1 : a.at > b.at ? 1 : a.mtime - b.mtime))
     .reverse();
-  for (const { f } of files.slice(KEEP_RESET_BACKUPS)) rmSync(path.join(dir, f));
+  // Każdy plik osobno: jeden problematyczny wpis nie blokuje usunięcia reszty.
+  for (const { f } of files.slice(KEEP_RESET_BACKUPS)) {
+    try {
+      rmSync(path.join(dir, f));
+    } catch (err) {
+      console.error(`[hypiak] nie udało się usunąć starej kopii ${f}:`, err.message);
+    }
+  }
 }
 
 /** @returns {Promise<string|null>} ścieżka kopii albo null, gdy kopii nie robiono */
 export async function resetGame(db, { now = new Date(), backupDir = null, suffix = randomSuffix } = {}) {
   const backupPath = backupDir ? await writeBackup(db, backupDir, now, suffix) : null;
-  inTransaction(db, () => {
-    for (const t of GAME_TABLES) db.prepare(`DELETE FROM ${t}`).run();
-    db.prepare("UPDATE game SET phase = 'setup', updated_at = ? WHERE id = 1").run(now.toISOString());
-  });
-  // Sprzątanie starych kopii dopiero po resecie i bez wpływu na wynik: kopia jest zapisana, dane już wyczyszczone.
-  if (backupPath) {
-    try {
-      pruneBackups(backupDir, path.basename(backupPath));
-    } catch (err) {
-      console.error('[hypiak] nie udało się usunąć starych kopii przed resetem:', err);
+  try {
+    inTransaction(db, () => {
+      for (const t of GAME_TABLES) db.prepare(`DELETE FROM ${t}`).run();
+      db.prepare("UPDATE game SET phase = 'setup', updated_at = ? WHERE id = 1").run(now.toISOString());
+    });
+  } finally {
+    // Limit kopii pilnujemy zawsze (także gdy reset się nie udał) i bez wpływu na wynik resetu.
+    if (backupPath) {
+      try {
+        pruneBackups(backupDir, path.basename(backupPath));
+      } catch (err) {
+        console.error('[hypiak] nie udało się usunąć starych kopii przed resetem:', err);
+      }
     }
   }
   return backupPath;

@@ -8,7 +8,7 @@ const schemaSql = readFileSync(fileURLToPath(new URL('./schema.sql', import.meta
 export function openDb(path = process.env.DB_PATH ?? 'data/hypiak.db') {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA busy_timeout = 5000'); // drugi proces (np. seed, backup, restart) trzyma blokadę — czekamy zamiast SQLITE_BUSY
+  db.exec('PRAGMA busy_timeout = 1000'); // krótko czekamy na blokadę innego procesu (seed, backup) zamiast SQLITE_BUSY; dłużej blokowałoby serwer
   db.exec('PRAGMA foreign_keys = ON');
   db.exec('PRAGMA journal_mode = WAL');
   db.exec(schemaSql);

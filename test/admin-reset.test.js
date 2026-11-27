@@ -161,7 +161,7 @@ test('reset: retention keeps the 10 newest reset backups, other files untouched'
   }
 });
 
-test('reset: a failing prune of old backups does not abort the reset', async () => {
+test('reset: odd entries in the backup dir never abort the reset; retention still applies', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'hypiak-reset-'));
   const { app, admin, call } = await seeded({ backupDir: dir });
   try {
@@ -186,7 +186,11 @@ test('reset: a failing prune of old backups does not abort the reset', async () 
     const copy = new DatabaseSync(path.join(dir, body.backup), { readOnly: true });
     assert.equal(count(copy, 'categories'), 1);
     copy.close();
-    assert.ok(errors.some((e) => e.includes('kopi')), errors.join('\n'));
+    // wpis-katalog jest pomijany (nie jest plikiem), zwykłe pliki przycięte do 10 najnowszych
+    assert.ok(existsSync(path.join(dir, old[0])));
+    const files = readdirSync(dir).filter((f) => BACKUP_RE.test(f) && f !== old[0]);
+    assert.equal(files.length, 10);
+    assert.ok(files.includes(body.backup));
   } finally {
     await app.close();
     rmSync(dir, { recursive: true, force: true });

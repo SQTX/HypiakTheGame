@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { migrateSubmissionsSlot, openDb } from '../server/db.js';
 
-test('openDb sets busy_timeout to 5000 ms', () => {
+test('openDb sets busy_timeout to 1000 ms', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hypiak-'));
   try {
     const db = openDb(join(dir, 'x.db'));
-    assert.equal(db.prepare('PRAGMA busy_timeout').get().timeout, 5000);
+    assert.equal(db.prepare('PRAGMA busy_timeout').get().timeout, 1000);
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
