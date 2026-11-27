@@ -8,6 +8,7 @@ const schemaSql = readFileSync(fileURLToPath(new URL('./schema.sql', import.meta
 export function openDb(path = process.env.DB_PATH ?? 'data/hypiak.db') {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
+  db.exec('PRAGMA busy_timeout = 5000'); // drugi proces (np. seed, backup, restart) trzyma blokadę — czekamy zamiast SQLITE_BUSY
   db.exec('PRAGMA foreign_keys = ON');
   db.exec('PRAGMA journal_mode = WAL');
   db.exec(schemaSql);
@@ -24,13 +25,17 @@ export function openDb(path = process.env.DB_PATH ?? 'data/hypiak.db') {
 // Stare bazy: submissions bez kolumny `slot` i z UNIQUE(category_id, user_id). SQLite nie zmienia ograniczeń
 // przez ALTER, więc tabela jest przebudowywana (procedura z dokumentacji SQLite: nowa tabela → kopia → drop → rename),
 // z wyłączonymi kluczami obcymi i sprawdzeniem foreign_key_check przed COMMIT. Definicja pochodzi ze schema.sql.
-function migrateSubmissionsSlot(db) {
-  if (db.prepare('PRAGMA table_info(submissions)').all().some((c) => c.name === 'slot')) return;
+const hasSlot = (db) => db.prepare('PRAGMA table_info(submissions)').all().some((c) => c.name === 'slot');
+
+export function migrateSubmissionsSlot(db) {
+  if (hasSlot(db)) return;
   const ddl = /CREATE TABLE IF NOT EXISTS submissions \(([\s\S]*?)\n\);/.exec(schemaSql);
   if (!ddl) throw new Error('schema.sql: brak definicji tabeli submissions');
   db.exec('PRAGMA foreign_keys = OFF');
   try {
     inTransaction(db, () => {
+      // Ponowne sprawdzenie pod blokadą: inny proces mógł zmigrować bazę między sprawdzeniem a BEGIN IMMEDIATE.
+      if (hasSlot(db)) return;
       db.exec(`CREATE TABLE submissions_new (${ddl[1]}\n)`);
       db.exec(
         `INSERT INTO submissions_new (id, category_id, user_id, spotify_id, created_at, slot)
