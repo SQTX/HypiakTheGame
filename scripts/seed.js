@@ -1,0 +1,158 @@
+// Seed: czyści bazę i wypełnia ją przykładowymi danymi do wybranej fazy gry (tylko dev).
+// Użycie: npm run seed -- [--phase=<faza>] [--db=<ścieżka>]
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { createUser } from '../server/auth.js';
+import { inTransaction, openDb } from '../server/db.js';
+import { PHASES, getGame, setPhase, setSchedule } from '../server/game/phases.js';
+import { computeResults } from '../server/game/results.js';
+import { qualifyCategories, seededShuffle } from '../server/game/scoring.js';
+import { eligibleFor, qualifiedCategories, songsForCategory } from '../server/game/songs.js';
+import { MOCK_TRACKS } from '../server/music/mock-tracks.js';
+
+const DAY_MS = 86_400_000;
+const SEED = 'hypiak-seed-v1';
+const SCHEDULE_PHASE = { categories_submit: 1, categories_vote: 2, songs_submit: 4, songs_vote: 5 };
+
+const args = Object.fromEntries(
+  process.argv.slice(2).map((a) => a.match(/^--([^=]+)=(.*)$/)?.slice(1, 3) ?? [a.replace(/^--/, ''), '']),
+);
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('Seed jest wyłączony w środowisku produkcyjnym (NODE_ENV=production) — nic nie zrobiono.');
+  process.exit(1);
+}
+const target = args.phase ?? 'categories_submit';
+if (!PHASES.includes(target)) {
+  console.error(`Nieznana faza "${target}". Dostępne fazy: ${PHASES.join(', ')}`);
+  process.exit(1);
+}
+const level = PHASES.indexOf(target);
+
+const dbPath = args.db ?? process.env.DB_PATH ?? 'data/hypiak.db';
+for (const suffix of ['', '-wal', '-shm']) {
+  if (existsSync(dbPath + suffix)) rmSync(dbPath + suffix);
+}
+const db = openDb(args.db ?? undefined);
+const now = new Date();
+const iso = (d) => new Date(d).toISOString();
+
+function buildSchedule() {
+  if (target === 'setup') {
+    return Object.fromEntries(Object.keys(SCHEDULE_PHASE).concat('reveal').map((k, i) => [k, iso(now.getTime() + 7 * DAY_MS * (i + 1))]));
+  }
+  const keys = Object.keys(SCHEDULE_PHASE);
+  const past = keys.filter((k) => SCHEDULE_PHASE[k] < level);
+  const future = keys.filter((k) => SCHEDULE_PHASE[k] >= level);
+  const schedule = {};
+  past.forEach((k, i) => (schedule[k] = iso(now.getTime() - 7 * DAY_MS * (past.length - i))));
+  future.forEach((k, i) => (schedule[k] = iso(now.getTime() + 3 * DAY_MS + 7 * DAY_MS * i)));
+  schedule.reveal = target === 'closed' ? iso(now.getTime() + 3 * DAY_MS) : iso(Date.parse(schedule.songs_vote) + 7 * DAY_MS);
+  return schedule;
+}
+
+// Konta: admin też gra (D13).
+const accounts = [{ login: 'admin', displayName: 'Admin', isAdmin: true }];
+for (let i = 1; i <= 10; i++) accounts.push({ login: `gracz${i}`, displayName: `Gracz ${i}`, isAdmin: false });
+for (const a of accounts) {
+  const { id, pin } = createUser(db, a, now);
+  a.id = id;
+  a.pin = pin;
+}
+const users = accounts.map((a) => a.id);
+const adminId = users[0];
+const share = (list, n = 0.7) => list.slice(0, Math.round(list.length * n));
+
+const LOREM = ['Lorem na lato', 'Ipsum do auta', 'Dolor na imprezę', 'Sit amet w deszczu', 'Consectetur po północy', 'Adipiscing na rower', 'Elit dla babci', 'Tempor w pociągu', 'Magna na plażę', 'Aliqua pod prysznic', 'Veniam na siłownię'];
+const DESC = ['Ut enim ad minim veniam.', 'Quis nostrud exercitation.', null];
+
+inTransaction(db, () => {
+  setSchedule(db, buildSchedule());
+
+  // Kategorie: 3 na gracza (przy categories_submit tylko ~6 graczy).
+  if (level >= 1) {
+    const authors = level === 1 ? users.slice(0, 6) : users;
+    const ins = db.prepare('INSERT INTO categories (author_id, name, description, created_at) VALUES (?, ?, ?, ?)');
+    authors.forEach((uid, ui) => {
+      for (let k = 0; k < 3; k++) {
+        ins.run(uid, `${LOREM[(ui + k * 4) % LOREM.length]} #${ui * 3 + k + 1}`, DESC[(ui + k) % DESC.length], iso(now.getTime() - 20 * DAY_MS));
+      }
+    });
+  }
+
+  // Głosy na kategorie: 0/1/3 na każdą cudzą (przy categories_vote ~70 % graczy).
+  if (level >= 2) {
+    const voters = level === 2 ? share(users) : users;
+    const cats = db.prepare("SELECT id, author_id FROM categories WHERE status = 'active'").all();
+    const ins = db.prepare('INSERT INTO category_votes (voter_id, category_id, points) VALUES (?, ?, ?)');
+    for (const v of voters) {
+      for (const c of cats) if (c.author_id !== v) ins.run(v, c.id, seededShuffle([0, 1, 3], `${SEED}-vote-${v}-${c.id}`)[0]);
+    }
+  }
+
+  // Kwalifikacja (od categories_select w górę; sama categories_select zostaje bez — admin potwierdza w UI).
+  if (level >= 4) {
+    const cats = db.prepare("SELECT id, author_id AS authorId FROM categories WHERE status = 'active'").all();
+    const votes = db.prepare('SELECT category_id AS categoryId, points FROM category_votes').all();
+    const rows = qualifyCategories(cats, votes);
+    const mark = db.prepare('UPDATE categories SET qualified = ? WHERE id = ?');
+    const chosen = new Set();
+    const byAuthor = new Map();
+    for (const r of rows) {
+      if (r.qualification === 'auto') chosen.add(r.id);
+      if (r.qualification === 'tie') {
+        const cur = byAuthor.get(r.authorId);
+        if (cur === undefined || r.id < cur) byAuthor.set(r.authorId, r.id);
+      }
+    }
+    for (const id of byAuthor.values()) chosen.add(id);
+    for (const id of chosen) mark.run('auto', id);
+    rows
+      .filter((r) => !chosen.has(r.id))
+      .sort((a, b) => b.total - a.total || b.threes - a.threes || a.id - b.id)
+      .slice(0, 2)
+      .forEach((r) => mark.run('extra', r.id));
+
+    // Zgłoszenia piosenek: jeden utwór na gracza w kategorii, w każdej dokładnie jeden duplikat.
+    {
+      const submitters = level === 4 ? share(users) : users;
+      const insTrack = db.prepare('INSERT OR IGNORE INTO tracks (spotify_id, title, artists, album, year, cover_url) VALUES (?, ?, ?, ?, ?, ?)');
+      const insSub = db.prepare('INSERT INTO submissions (category_id, user_id, spotify_id, created_at) VALUES (?, ?, ?, ?)');
+      for (const cat of qualifiedCategories(db)) {
+        const picks = seededShuffle(MOCK_TRACKS, `${SEED}-songs-${cat.id}`).slice(0, submitters.length);
+        picks[1] = picks[0]; // dwóch pierwszych zgłaszających (admin + gracz1) wybiera ten sam utwór
+        submitters.forEach((uid, i) => {
+          const t = picks[i];
+          insTrack.run(t.spotifyId, t.title, t.artists, t.album, t.year, t.coverUrl);
+          insSub.run(cat.id, uid, t.spotifyId, iso(now.getTime() - 2 * DAY_MS));
+        });
+      }
+    }
+  }
+
+  // Rankingi: przy songs_vote ~70 % graczy bez admina (wyniki zablokowane), przy closed wszyscy.
+  if (level >= 5) {
+    const voters = level === 5 ? share(users.slice(1)) : users;
+    const ins = db.prepare('INSERT INTO song_rankings (voter_id, category_id, ranking, saved_at) VALUES (?, ?, ?, ?)');
+    for (const cat of qualifiedCategories(db)) {
+      const songs = songsForCategory(db, cat.id);
+      for (const v of voters) {
+        const ids = eligibleFor(songs, v).map((s) => s.spotifyId);
+        if (ids.length === 0) continue;
+        ins.run(v, cat.id, JSON.stringify(seededShuffle(ids, `${SEED}-rank-${v}-${cat.id}`)), iso(now));
+      }
+    }
+  }
+
+  setPhase(db, target, { now });
+});
+
+const table = accounts.map((a) => `${a.login} ${a.pin}`).join('\n');
+writeFileSync('seed-accounts.txt', `${table}\n`);
+console.log('Konta testowe (zapisane też w seed-accounts.txt):');
+console.table(accounts.map((a) => ({ login: a.login, nazwa: a.displayName, PIN: a.pin })));
+console.log(`Faza: ${getGame(db).phase}`);
+if (target === 'closed') {
+  console.log('Top 3:');
+  computeResults(db).players.slice(0, 3).forEach((p, i) => console.log(`  ${i + 1}. ${p.displayName} — ${p.points.toFixed(2)}`));
+}
+db.close();
