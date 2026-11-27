@@ -79,14 +79,17 @@ export async function resetGame(db, { now = new Date(), backupDir = null, suffix
       for (const t of GAME_TABLES) db.prepare(`DELETE FROM ${t}`).run();
       db.prepare("UPDATE game SET phase = 'setup', updated_at = ? WHERE id = 1").run(now.toISOString());
     });
-  } finally {
-    // Limit kopii pilnujemy zawsze (także gdy reset się nie udał) i bez wpływu na wynik resetu.
-    if (backupPath) {
-      try {
-        pruneBackups(backupDir, path.basename(backupPath));
-      } catch (err) {
-        console.error('[hypiak] nie udało się usunąć starych kopii przed resetem:', err);
-      }
+  } catch (err) {
+    // Reset się nie udał — dane w grze są nietknięte, więc świeża kopia jest zbędna; starych kopii nie ruszamy.
+    if (backupPath) rmSync(backupPath, { force: true });
+    throw err;
+  }
+  // Udany reset: dopiero teraz przycinamy stare kopie (błąd sprzątania nie cofa resetu).
+  if (backupPath) {
+    try {
+      pruneBackups(backupDir, path.basename(backupPath));
+    } catch (err) {
+      console.error('[hypiak] nie udało się usunąć starych kopii przed resetem:', err);
     }
   }
   return backupPath;

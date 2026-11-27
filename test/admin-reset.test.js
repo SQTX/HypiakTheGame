@@ -196,3 +196,28 @@ test('reset: odd entries in the backup dir never abort the reset; retention stil
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('reset: when wiping fails, data stays, the fresh backup is removed and old backups are untouched', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'hypiak-reset-'));
+  const { app, admin, call } = await seeded({ backupDir: dir });
+  try {
+    const old = Array.from({ length: 10 }, (_, i) => `hypiak-przed-resetem-2026-11-${String(i + 10).padStart(2, '0')}-120000-00000${i}.db`);
+    for (const f of old) writeFileSync(path.join(dir, f), 'x');
+    app.db.exec("CREATE TRIGGER block_reset BEFORE DELETE ON categories BEGIN SELECT RAISE(ABORT, 'blocked'); END;");
+    const orig = console.error;
+    console.error = () => {};
+    let r;
+    try {
+      r = await call(admin, { confirm: 'RESET' });
+    } finally {
+      console.error = orig;
+    }
+    assert.equal(r.status, 500);
+    assert.equal(count(app.db, 'categories'), 1);
+    assert.equal(app.db.prepare('SELECT phase FROM game').get().phase, 'songs_vote');
+    assert.deepEqual(readdirSync(dir).sort(), [...old].sort());
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
