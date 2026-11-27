@@ -2,14 +2,14 @@ import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { createMusicProvider } from '../server/music/index.js';
 
-export async function startTestApp({ now = new Date('2026-12-01T12:00:00Z'), music = createMusicProvider({}) } = {}) {
+export async function startTestApp({ now = new Date('2026-12-01T12:00:00Z'), music = createMusicProvider({}), backupDir = null } = {}) {
   const db = openDb(':memory:');
   let current = now;
   const clock = {
     now: () => new Date(current),
     set: (date) => { current = new Date(date); },
   };
-  const app = createApp({ db, music, clock });
+  const app = createApp({ db, music, clock, backupDir });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });

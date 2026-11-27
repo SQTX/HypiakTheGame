@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { Router } from 'express';
 import { clearLoginFailures, createUser, parseCookies } from '../auth.js';
 import { inTransaction } from '../db.js';
@@ -6,6 +7,7 @@ import { PHASES, SCHEDULE_KEYS, advanceIfDue, defaultSchedule, getGame, requireP
 import { adminSongs, computeResults, rankingRows, resultsAccess, withPlaces } from '../game/results.js';
 import { qualifyCategories } from '../game/scoring.js';
 import { HttpError } from '../http-error.js';
+import { RESET_CONFIRM, resetGame } from '../game/reset.js';
 
 export const adminRouter = Router();
 
@@ -85,6 +87,19 @@ adminRouter.put('/game/schedule', (req, res) => {
   }
   setSchedule(db, partial);
   res.status(204).end();
+});
+
+// Reset gry: wymaga { confirm: 'RESET' }. Konta zostają, dane gry znikają, faza → setup. Najpierw kopia bazy.
+adminRouter.post('/game/reset', async (req, res, next) => {
+  try {
+    if (req.body?.confirm !== RESET_CONFIRM) throw new HttpError(400, 'confirm_required');
+    const { db, clock, backupDir } = req.app.locals;
+    const backupPath = await resetGame(db, { now: clock.now(), backupDir });
+    console.log(`[hypiak] reset gry przez ${req.user.login}${backupPath ? `, kopia: ${backupPath}` : ''}`);
+    res.json({ phase: 'setup', backup: backupPath ? path.basename(backupPath) : null });
+  } catch (err) {
+    next(err);
+  }
 });
 
 adminRouter.post('/game/phase', (req, res) => {

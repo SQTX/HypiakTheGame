@@ -167,6 +167,61 @@ export async function mount(container, ctx) {
       h('p', null, 'Bieżąca faza: ', phaseLine),
       scheduleForm,
       phaseForm,
+      resetCard(ctx),
     ),
   );
+}
+
+// --- strefa niebezpieczna: reset gry ---
+// Dwa kroki: „Zresetuj grę…” odsłania formularz, w którym trzeba wpisać RESET. Serwer najpierw robi kopię bazy.
+const RESET_WORD = 'RESET';
+const RESET_ERRORS = { confirm_required: `Wpisz dokładnie ${RESET_WORD}, aby potwierdzić.` };
+
+function resetCard(ctx) {
+  const input = h('input', { class: 'input', id: 'reset-confirm', autocomplete: 'off', spellcheck: false, placeholder: RESET_WORD });
+  const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const submit = h('button', { type: 'submit', class: 'btn btn--danger-solid', disabled: true }, 'Usuń dane gry');
+  input.addEventListener('input', () => {
+    submit.disabled = input.value.trim() !== RESET_WORD;
+  });
+  const form = h(
+    'form',
+    {
+      class: 'stack',
+      hidden: true,
+      onsubmit: async (event) => {
+        event.preventDefault();
+        if (input.value.trim() !== RESET_WORD) return;
+        error.hidden = true;
+        submit.disabled = true;
+        try {
+          const res = await ctx.api('POST', '/api/admin/game/reset', { confirm: RESET_WORD });
+          toast(res.backup ? `Gra zresetowana. Kopia zapasowa: ${res.backup}` : 'Gra zresetowana.', { duration: 6000 });
+          location.reload();
+        } catch (err) {
+          if (ctx.signal.aborted || err.handled) return;
+          error.textContent = errorMessage(err, RESET_ERRORS);
+          error.hidden = false;
+          submit.disabled = false;
+        }
+      },
+    },
+    h(
+      'p',
+      null,
+      'Zostaną usunięte wszystkie kategorie, oceny, zgłoszone piosenki, rankingi, harmonogram i historia faz. ',
+      'Konta graczy i PIN-y zostają. Gra wraca do etapu „przed startem”. ',
+      'Przed usunięciem serwer zapisze kopię zapasową bazy.',
+    ),
+    h('div', { class: 'field' }, h('label', { for: 'reset-confirm' }, `Aby potwierdzić, wpisz ${RESET_WORD}`), input),
+    error,
+    h(
+      'div',
+      { class: 'row' },
+      submit,
+      h('button', { type: 'button', class: 'btn btn--ghost', onclick: () => { form.hidden = true; open.hidden = false; input.value = ''; submit.disabled = true; } }, 'Anuluj'),
+    ),
+  );
+  const open = h('button', { type: 'button', class: 'btn btn--danger', onclick: () => { form.hidden = false; open.hidden = true; input.focus(); } }, 'Zresetuj grę…');
+  return h('section', { class: 'card stack danger-zone' }, h('h2', null, 'Reset gry'), h('p', { class: 'hint' }, 'Zaczyna grę od nowa. Tego nie da się cofnąć z panelu.'), open, form);
 }

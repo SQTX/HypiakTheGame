@@ -10,13 +10,14 @@ import { playerRouter } from './routes/player.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export function createApp({ db, music, clock = { now: () => new Date() } }) {
+export function createApp({ db, music, clock = { now: () => new Date() }, backupDir = process.env.BACKUP_DIR ?? 'backups' }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
   app.locals.db = db;
   app.locals.music = music;
   app.locals.clock = clock;
+  app.locals.backupDir = backupDir; // kopia bazy przed resetem gry (null = bez kopii)
 
   // Zapisy z treścią muszą być JSON-em (blokuje proste formularze cross-site).
   app.use('/api', (req, res, next) => {

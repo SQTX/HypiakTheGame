@@ -684,6 +684,9 @@ body[data-category] { background: var(--category-bg, var(--bg)); background-atta
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .btn--danger { background: transparent; color: var(--danger); border-color: var(--danger); }
 .btn--danger:not(:disabled):hover { background: var(--danger-soft); }
+.btn--danger-solid { background: var(--danger); color: #fff; border-color: var(--danger); }
+.btn--danger-solid:disabled { opacity: 0.5; }
+.danger-zone { border-color: var(--danger); }
 .hint { color: var(--muted); font-size: 0.875rem; }
 .new-pin { font-size: 2rem; font-weight: 700; letter-spacing: 0.3em; color: var(--ok); font-variant-numeric: tabular-nums; }
 .pin { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.15em; }
