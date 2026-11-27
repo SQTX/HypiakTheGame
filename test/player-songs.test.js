@@ -43,7 +43,7 @@ test('phase 3: pick, replace, validation, no leaks, gating', async () => {
 
     let r = await call('alice', 'GET', '/api/songs/mine');
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body.categories.map((c) => [c.id, c.track]), [[c1, null], [c2, null]]);
+    assert.deepEqual(r.body.categories.map((c) => [c.id, c.tracks]), [[c1, [null]], [c2, [null]]]);
     noLeak(r, 'alice');
 
     r = await call('alice', 'PUT', `/api/songs/${c1}`, { spotifyId: T(1) });
@@ -58,7 +58,7 @@ test('phase 3: pick, replace, validation, no leaks, gating', async () => {
     assert.equal(r.status, 200);
 
     r = await call('alice', 'GET', '/api/songs/mine');
-    assert.deepEqual(r.body.categories.map((c) => c.track.spotifyId), [T(3), T(3)]);
+    assert.deepEqual(r.body.categories.map((c) => c.tracks.map((t) => t.spotifyId)), [[T(3)], [T(3)]]);
     noLeak(r, 'alice');
     assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM submissions WHERE user_id = ? AND category_id = ?').get(1, c1).n, 1);
 
@@ -186,7 +186,7 @@ test('phase 3: manual artist + title pick, duplicates merge, validation', async 
     assert.equal(r2.status, 200);
     assert.equal(r2.body.track.spotifyId, r.body.track.spotifyId);
     const mine = (await call('bobby', 'GET', '/api/songs/mine')).body.categories.find((c) => c.id === c1);
-    assert.equal(mine.track.title, 'Arahja');
+    assert.equal(mine.tracks[0].title, 'Arahja');
     for (const manual of [{ artist: '', title: 'x' }, { artist: 'x', title: '   ' }, { artist: 'x'.repeat(101), title: 'y' }, { artist: 1, title: 'y' }, null, 'Kult']) {
       r = await call('bobby', 'PUT', `/api/songs/${c1}`, { manual });
       assert.deepEqual([r.status, r.body], [400, { error: 'bad_manual' }], JSON.stringify(manual));

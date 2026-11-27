@@ -49,7 +49,7 @@ test('state: unauthenticated 401; shape per phase, no leaks', async () => {
       assertNoLeaks(r.body, { allowLogin: 'alice', otherLogins: others });
     }
     const closed = await call(ca, 'GET', '/api/state');
-    assert.deepEqual(Object.keys(closed.body).sort(), ['endsAt', 'phase', 'progress', 'revealAt', 'serverNow', 'user']);
+    assert.deepEqual(Object.keys(closed.body).sort(), ['endsAt', 'phase', 'progress', 'revealAt', 'serverNow', 'settings', 'user']);
   } finally {
     await app.close();
   }

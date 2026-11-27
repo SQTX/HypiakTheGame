@@ -1,5 +1,6 @@
 // Seed: czyści bazę i wypełnia ją przykładowymi danymi do wybranej fazy gry (tylko dev).
-// Użycie: npm run seed -- [--phase=<faza>] [--db=<ścieżka>]
+// Użycie: npm run seed -- [--phase=<faza>] [--db=<ścieżka>] [--categories=<1-10>] [--songs=<1-5>]
+//   --categories — kategorii na gracza (categoriesPerPlayer), --songs — piosenek na kategorię (songsPerCategory).
 import { closeSync, existsSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +8,7 @@ import { createUser } from '../server/auth.js';
 import { inTransaction, openDb } from '../server/db.js';
 import { PHASES, getGame, setPhase, setSchedule } from '../server/game/phases.js';
 import { computeResults } from '../server/game/results.js';
+import { LIMITS, getSettings, setSettings } from '../server/game/settings.js';
 import { qualifyCategories, seededShuffle } from '../server/game/scoring.js';
 import { eligibleFor, qualifiedCategories, songsForCategory } from '../server/game/songs.js';
 import { MOCK_TRACKS } from '../server/music/mock-tracks.js';
@@ -29,6 +31,20 @@ if (!PHASES.includes(target)) {
   process.exit(1);
 }
 const level = PHASES.indexOf(target);
+
+// --categories / --songs sprawdzamy przed usunięciem starej bazy.
+const SETTING_ARGS = { categories: 'categoriesPerPlayer', songs: 'songsPerCategory' };
+const settingArgs = {};
+for (const [arg, key] of Object.entries(SETTING_ARGS)) {
+  if (!(arg in args)) continue;
+  const value = /^\d+$/.test(args[arg]) ? Number(args[arg]) : NaN;
+  const [min, max] = LIMITS[key];
+  if (!(value >= min && value <= max)) {
+    console.error(`--${arg}: podaj liczbę od ${min} do ${max}.`);
+    process.exit(1);
+  }
+  settingArgs[key] = value;
+}
 
 if ('db' in args && !args.db) {
   console.error('Podaj ścieżkę do bazy: --db=<ścieżka>.');
@@ -74,6 +90,10 @@ if (dbPath !== ':memory:' && existsSync(dbPath)) {
 }
 const db = openDb(dbPath);
 const now = new Date();
+
+// Zasady gry: baza jest świeża (faza setup), więc można je ustawić przed resztą danych.
+setSettings(db, settingArgs);
+const { categoriesPerPlayer: perPlayer, songsPerCategory: perCategory } = getSettings(db);
 const iso = (d) => new Date(d).toISOString();
 
 function buildSchedule() {
@@ -110,13 +130,13 @@ const DESC = ['Ut enim ad minim veniam.', 'Quis nostrud exercitation.', null];
 inTransaction(db, () => {
   setSchedule(db, buildSchedule());
 
-  // Kategorie: 3 na gracza (przy categories_submit tylko ~6 graczy).
+  // Kategorie: categoriesPerPlayer na gracza (przy categories_submit tylko ~6 graczy).
   if (level >= 1) {
     const authors = level === 1 ? users.slice(0, 6) : users;
     const ins = db.prepare('INSERT INTO categories (author_id, name, description, created_at) VALUES (?, ?, ?, ?)');
     authors.forEach((uid, ui) => {
-      for (let k = 0; k < 3; k++) {
-        ins.run(uid, `${LOREM[(ui + k * 4) % LOREM.length]} #${ui * 3 + k + 1}`, DESC[(ui + k) % DESC.length], iso(now.getTime() - 20 * DAY_MS));
+      for (let k = 0; k < perPlayer; k++) {
+        ins.run(uid, `${LOREM[(ui + k * 4) % LOREM.length]} #${ui * perPlayer + k + 1}`, DESC[(ui + k) % DESC.length], iso(now.getTime() - 20 * DAY_MS));
       }
     });
   }
@@ -154,18 +174,21 @@ inTransaction(db, () => {
       .slice(0, 2)
       .forEach((r) => mark.run('extra', r.id));
 
-    // Zgłoszenia piosenek: jeden utwór na gracza w kategorii, w każdej dokładnie jeden duplikat.
+    // Zgłoszenia piosenek: songsPerCategory utworów na gracza w kategorii, w każdej dokładnie jeden duplikat.
+    // 11 graczy × 5 slotów = 55 ≤ 60 utworów mock, więc poza tym jednym duplikatem wszystkie są różne.
     {
       const submitters = level === 4 ? share(users) : users;
       const insTrack = db.prepare('INSERT OR IGNORE INTO tracks (spotify_id, title, artists, album, year, cover_url) VALUES (?, ?, ?, ?, ?, ?)');
-      const insSub = db.prepare('INSERT INTO submissions (category_id, user_id, spotify_id, created_at) VALUES (?, ?, ?, ?)');
+      const insSub = db.prepare('INSERT INTO submissions (category_id, user_id, spotify_id, created_at, slot) VALUES (?, ?, ?, ?, ?)');
       for (const cat of qualifiedCategories(db)) {
-        const picks = seededShuffle(MOCK_TRACKS, `${SEED}-songs-${cat.id}`).slice(0, submitters.length);
-        picks[1] = picks[0]; // dwóch pierwszych zgłaszających (admin + gracz1) wybiera ten sam utwór
+        const picks = seededShuffle(MOCK_TRACKS, `${SEED}-songs-${cat.id}`).slice(0, submitters.length * perCategory);
+        picks[perCategory] = picks[0]; // admin i gracz1 wybierają ten sam utwór w swoim pierwszym slocie
         submitters.forEach((uid, i) => {
-          const t = picks[i];
-          insTrack.run(t.spotifyId, t.title, t.artists, t.album, t.year, t.coverUrl);
-          insSub.run(cat.id, uid, t.spotifyId, iso(now.getTime() - 2 * DAY_MS));
+          for (let slot = 0; slot < perCategory; slot++) {
+            const t = picks[i * perCategory + slot];
+            insTrack.run(t.spotifyId, t.title, t.artists, t.album, t.year, t.coverUrl);
+            insSub.run(cat.id, uid, t.spotifyId, iso(now.getTime() - 2 * DAY_MS), slot);
+          }
         });
       }
     }
@@ -199,7 +222,7 @@ const accountsFile = isDefaultDb
 if (dbPath !== ':memory:') writeFileSync(accountsFile, `${table}\n`);
 console.log(`Konta testowe${dbPath !== ':memory:' ? ` (zapisane też w ${accountsFile})` : ''}:`);
 console.table(accounts.map((a) => ({ login: a.login, nazwa: a.displayName, PIN: a.pin })));
-console.log(`Faza: ${getGame(db).phase}`);
+console.log(`Faza: ${getGame(db).phase}; kategorii na gracza: ${perPlayer}, piosenek na kategorię: ${perCategory}`);
 if (target === 'closed') {
   console.log('Top 3:');
   computeResults(db).players.slice(0, 3).forEach((p, i) => console.log(`  ${i + 1}. ${p.displayName} — ${p.points.toFixed(2)}`));

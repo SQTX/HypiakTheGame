@@ -65,8 +65,11 @@ CREATE TABLE IF NOT EXISTS submissions (
   user_id INTEGER NOT NULL REFERENCES users(id),
   spotify_id TEXT NOT NULL REFERENCES tracks(spotify_id),
   created_at TEXT NOT NULL,
-  UNIQUE (category_id, user_id)
+  slot INTEGER NOT NULL DEFAULT 0,  -- 0..songsPerCategory-1 (kilka piosenek gracza w jednej kategorii)
+  UNIQUE (category_id, user_id, slot),
+  UNIQUE (category_id, user_id, spotify_id)
 );
+-- Uwaga: starsze bazy mają submissions bez `slot` — przebudowuje je migracja w server/db.js (ta sama definicja).
 
 CREATE TABLE IF NOT EXISTS song_rankings (
   voter_id INTEGER NOT NULL REFERENCES users(id),
@@ -82,4 +85,9 @@ CREATE TABLE IF NOT EXISTS phase_log (
   to_phase TEXT NOT NULL,
   by_user_id INTEGER REFERENCES users(id),
   at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,           -- categoriesPerPlayer, songsPerCategory (server/game/settings.js)
+  value TEXT NOT NULL
 );

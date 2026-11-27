@@ -9,7 +9,7 @@ import { stamp } from '../../scripts/backup.js';
 
 export const RESET_CONFIRM = 'RESET';
 
-// Kolejność ważna przez klucze obce: najpierw tabele zależne.
+// Kolejność ważna przez klucze obce: najpierw tabele zależne. Tabela settings (zasady gry) celowo zostaje.
 const GAME_TABLES = ['song_rankings', 'submissions', 'category_votes', 'categories', 'tracks', 'phase_schedule', 'phase_log'];
 
 /** @returns {Promise<string|null>} ścieżka kopii albo null, gdy kopii nie robiono */

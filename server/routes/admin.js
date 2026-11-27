@@ -8,6 +8,7 @@ import { adminSongs, computeResults, rankingRows, resultsAccess, withPlaces } fr
 import { qualifyCategories } from '../game/scoring.js';
 import { HttpError } from '../http-error.js';
 import { RESET_CONFIRM, resetGame } from '../game/reset.js';
+import { LIMITS, getSettings, setSettings } from '../game/settings.js';
 
 export const adminRouter = Router();
 
@@ -89,6 +90,16 @@ adminRouter.put('/game/schedule', (req, res) => {
   res.status(204).end();
 });
 
+// Zasady gry (limity) — edytowalne tylko w fazie setup.
+adminRouter.get('/settings', (req, res) => {
+  const { db } = req.app.locals;
+  res.json({ settings: getSettings(db), limits: LIMITS, editable: currentPhase(req) === 'setup' });
+});
+
+adminRouter.put('/settings', (req, res) => {
+  res.json({ settings: setSettings(req.app.locals.db, req.body) });
+});
+
 // Reset gry: wymaga { confirm: 'RESET' }. Konta zostają, dane gry znikają, faza → setup. Najpierw kopia bazy.
 adminRouter.post('/game/reset', async (req, res, next) => {
   try {
@@ -138,6 +149,7 @@ adminRouter.get('/progress', (req, res) => {
       categories: one("SELECT COUNT(*) AS n FROM categories WHERE status = 'active'"),
       qualified: one("SELECT COUNT(*) AS n FROM categories WHERE status = 'active' AND qualified IS NOT NULL"),
       players: one('SELECT COUNT(*) AS n FROM users WHERE active = 1'),
+      songsPerCategory: getSettings(db).songsPerCategory,
     },
   });
 });

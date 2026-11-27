@@ -2,13 +2,13 @@ import { Router } from 'express';
 import { requireUser } from '../auth.js';
 import { advanceIfDue, getGame, requirePhase } from '../game/phases.js';
 import { normalizeRanking, seededShuffle } from '../game/scoring.js';
+import { getSettings } from '../game/settings.js';
 import { eligibleFor, qualifiedCategories, songsForCategory, trackFromRow } from '../game/songs.js';
 import { HttpError } from '../http-error.js';
 import { manualTrack } from '../music/manual.js';
 
 export const playerRouter = Router();
 
-const MAX_CATEGORIES = 3;
 const MAX_NAME = 80;
 const MAX_DESCRIPTION = 200;
 const SCHEDULED = ['categories_submit', 'categories_vote', 'songs_submit', 'songs_vote'];
@@ -27,10 +27,12 @@ const PROGRESS = {
       .get(userId, userId).n,
     total: db.prepare("SELECT COUNT(*) AS n FROM categories WHERE status = 'active' AND author_id != ?").get(userId).n,
   }),
+  // Wypełnione sloty (0..N-1) w zakwalifikowanych kategoriach / kategorie × N.
   songs_submit: (db, userId) => {
     const cats = qualifiedCategories(db);
-    const has = db.prepare('SELECT 1 FROM submissions WHERE category_id = ? AND user_id = ?');
-    return { songs: cats.filter((c) => has.get(c.id, userId)).length, total: cats.length };
+    const n = getSettings(db).songsPerCategory;
+    const filled = db.prepare('SELECT COUNT(*) AS n FROM submissions WHERE category_id = ? AND user_id = ? AND slot < ?');
+    return { songs: cats.reduce((sum, c) => sum + filled.get(c.id, userId, n).n, 0), total: cats.length * n };
   },
   songs_vote: (db, userId) => {
     const saved = db.prepare('SELECT 1 FROM song_rankings WHERE voter_id = ? AND category_id = ?');
@@ -55,6 +57,7 @@ playerRouter.get('/state', requireUser, (req, res, next) => {
       endsAt: SCHEDULED.includes(phase) ? schedule[phase] : null,
       serverNow: now.toISOString(),
       progress: progressFor(db, phase, req.user.id),
+      settings: getSettings(db),
     };
     if (phase === 'closed') body.revealAt = schedule.reveal ?? null;
     res.json(body);
@@ -77,10 +80,10 @@ playerRouter.get('/categories/mine', requireUser, requirePhase('categories_submi
   }
 });
 
-function parseCategories(body) {
+function parseCategories(body, max) {
   const list = body?.categories;
   if (!Array.isArray(list)) throw new HttpError(400, 'bad_body');
-  if (list.length > MAX_CATEGORIES) throw new HttpError(400, 'too_many');
+  if (list.length > max) throw new HttpError(400, 'too_many');
   return list.map((item) => {
     if (item === null || typeof item !== 'object' || Array.isArray(item)) throw new HttpError(400, 'bad_body');
     if (typeof item.name !== 'string') throw new HttpError(400, 'bad_name');
@@ -101,7 +104,7 @@ function parseCategories(body) {
 playerRouter.put('/categories/mine', requireUser, requirePhase('categories_submit'), (req, res, next) => {
   const { db, clock } = req.app.locals;
   try {
-    const items = parseCategories(req.body);
+    const items = parseCategories(req.body, getSettings(db).categoriesPerPlayer);
     const userId = req.user.id;
     db.exec('BEGIN');
     try {
@@ -187,15 +190,25 @@ function requireQualified(db, raw) {
   return cat;
 }
 
+// Slot piosenki 0..n-1. Pominięty tylko przy jednej piosence na kategorię (zgodność ze starym klientem).
+function parseSlot(value, n) {
+  if (value === undefined && n === 1) return 0;
+  if (!Number.isInteger(value) || value < 0 || value >= n) throw new HttpError(400, 'bad_slot');
+  return value;
+}
+
 playerRouter.get('/songs/mine', requireUser, requirePhase('songs_submit'), (req, res, next) => {
   try {
     const { db } = req.app.locals;
+    const n = getSettings(db).songsPerCategory;
     const mine = db.prepare(
-      `SELECT t.* FROM submissions s JOIN tracks t ON t.spotify_id = s.spotify_id WHERE s.category_id = ? AND s.user_id = ?`,
+      `SELECT s.slot, t.* FROM submissions s JOIN tracks t ON t.spotify_id = s.spotify_id
+       WHERE s.category_id = ? AND s.user_id = ? AND s.slot < ?`,
     );
     const categories = qualifiedCategories(db).map((c) => {
-      const row = mine.get(c.id, req.user.id);
-      return { ...c, track: row ? trackFromRow(row) : null };
+      const tracks = Array.from({ length: n }, () => null);
+      for (const row of mine.all(c.id, req.user.id, n)) tracks[row.slot] = trackFromRow(row);
+      return { ...c, tracks };
     });
     res.json({ categories });
   } catch (err) {
@@ -207,6 +220,7 @@ playerRouter.put('/songs/:categoryId', requireUser, requirePhase('songs_submit')
   try {
     const { db, music, clock } = req.app.locals;
     const cat = requireQualified(db, req.params.categoryId);
+    const slot = parseSlot(req.body?.slot, getSettings(db).songsPerCategory);
     let track;
     const isManual = req.body?.manual !== undefined;
     if (isManual) {
@@ -231,16 +245,33 @@ playerRouter.put('/songs/:categoryId', requireUser, requirePhase('songs_submit')
          ON CONFLICT(spotify_id) ${onConflict}`,
       ).run(track.spotifyId, track.title, track.artists, track.album ?? null, track.year ?? null, track.coverUrl ?? null);
       if (isManual) track = trackFromRow(db.prepare('SELECT * FROM tracks WHERE spotify_id = ?').get(track.spotifyId));
+      const elsewhere = db
+        .prepare('SELECT 1 FROM submissions WHERE category_id = ? AND user_id = ? AND spotify_id = ? AND slot != ?')
+        .get(cat.id, req.user.id, track.spotifyId, slot);
+      if (elsewhere) throw new HttpError(400, 'duplicate_pick');
       db.prepare(
-        `INSERT INTO submissions (category_id, user_id, spotify_id, created_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT(category_id, user_id) DO UPDATE SET spotify_id = excluded.spotify_id, created_at = excluded.created_at`,
-      ).run(cat.id, req.user.id, track.spotifyId, clock.now().toISOString());
+        `INSERT INTO submissions (category_id, user_id, spotify_id, created_at, slot) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(category_id, user_id, slot) DO UPDATE SET spotify_id = excluded.spotify_id, created_at = excluded.created_at`,
+      ).run(cat.id, req.user.id, track.spotifyId, clock.now().toISOString(), slot);
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
       throw err;
     }
     res.json({ track });
+  } catch (err) {
+    next(err);
+  }
+});
+
+playerRouter.delete('/songs/:categoryId/:slot', requireUser, requirePhase('songs_submit'), (req, res, next) => {
+  try {
+    const { db } = req.app.locals;
+    const cat = requireQualified(db, req.params.categoryId);
+    const raw = req.params.slot;
+    const slot = parseSlot(/^\d+$/.test(raw) ? Number(raw) : NaN, getSettings(db).songsPerCategory);
+    db.prepare('DELETE FROM submissions WHERE category_id = ? AND user_id = ? AND slot = ?').run(cat.id, req.user.id, slot);
+    res.status(204).end();
   } catch (err) {
     next(err);
   }

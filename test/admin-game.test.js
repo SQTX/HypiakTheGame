@@ -142,7 +142,7 @@ test('progress counts match seeded actions', async () => {
     const r = await call('GET', '/api/admin/progress');
     assert.equal(r.status, 200);
     assert.equal(r.body.phase, 'setup');
-    assert.deepEqual(r.body.totals, { categories: 2, qualified: 1, players: 1 });
+    assert.deepEqual(r.body.totals, { categories: 2, qualified: 1, players: 1, songsPerCategory: 1 });
     const [a, b] = r.body.players;
     assert.deepEqual(a, { id: admin, displayName: 'boss', active: true, categories: 0, categoryVotes: 1, songs: 0, rankings: 0 });
     assert.deepEqual(b, { id: bob, displayName: 'bobby', active: false, categories: 2, categoryVotes: 0, songs: 1, rankings: 1 });
