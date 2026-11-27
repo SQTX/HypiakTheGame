@@ -43,15 +43,17 @@ function savedTab() {
 }
 
 // Bez zapamiętanej zakładki: przed startem gry „Start gry”, potem „Gracze”.
+// Zapamiętana „Start gry” po starcie gry nie ma sensu — wtedy domyślna zakładka.
 async function initialTab() {
   const saved = savedTab();
-  if (saved) return saved;
+  let phase = null;
   try {
-    const { phase } = await api('GET', '/api/admin/game');
-    return phase === 'setup' ? 'setup' : DEFAULT_TAB;
+    ({ phase } = await api('GET', '/api/admin/game'));
   } catch {
-    return DEFAULT_TAB;
+    // bez fazy: zapamiętana albo domyślna
   }
+  if (saved && !(saved === 'setup' && phase && phase !== 'setup')) return saved;
+  return phase === 'setup' ? 'setup' : DEFAULT_TAB;
 }
 
 function remember(id) {

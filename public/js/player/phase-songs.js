@@ -108,8 +108,10 @@ function createCard(cat, ctx, page, allSlots) {
   const slots = [];
   // Utwory wybrane w pozostałych miejscach tej kategorii (do oznaczenia w wynikach wyszukiwania).
   const takenBy = (self) => new Set(slots.filter((s) => s !== self).map((s) => s.track()?.spotifyId).filter(Boolean));
+  // Po zapisaniu piosenki otwieramy następne puste miejsce w tej samej kategorii.
+  const afterPick = () => slots.find((s) => s.isEmpty())?.openSearch();
   for (let i = 0; i < n; i++) {
-    const slot = createSlot(cat, i, n, ctx, { ...page, takenBy });
+    const slot = createSlot(cat, i, n, ctx, { ...page, takenBy, afterPick });
     slots.push(slot);
     allSlots.push(slot);
   }
@@ -122,7 +124,7 @@ function createCard(cat, ctx, page, allSlots) {
   );
 }
 
-function createSlot(cat, index, n, ctx, { open, onSaved, onGone, takenBy }) {
+function createSlot(cat, index, n, ctx, { open, onSaved, onGone, takenBy, afterPick }) {
   const { signal } = ctx;
   const label = n > 1 ? `Piosenka ${index + 1} z ${n}` : null;
   const where = label ? `${cat.name}, ${label.toLowerCase()}` : cat.name;
@@ -208,6 +210,7 @@ function createSlot(cat, index, n, ctx, { open, onSaved, onGone, takenBy }) {
       render();
       toast('Zapisano');
       onSaved();
+      afterPick?.();
     } catch (err) {
       if (!signal.aborted && !err.handled) onFail?.();
       failed(err, 'Nie zapisano.');

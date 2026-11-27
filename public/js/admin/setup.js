@@ -10,7 +10,7 @@ const MIN_PLAYERS = 2;
 const SHORT_DATE = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
 
 const RULES = [
-  ['categoriesPerPlayer', 'Kategorii na gracza', 'Ile pomysłów na kategorie zgłasza każdy gracz w fazie 1.'],
+  ['categoriesPerPlayer', 'Kategorii na gracza', 'Ile pomysłów na kategorie zgłasza każdy gracz w fazie 1. Przy 1 głosowanie na kategorie niczego nie zmienia — każda przechodzi automatycznie.'],
   ['songsPerCategory', 'Piosenek na kategorię', 'Ile różnych piosenek każdy gracz wybiera do każdej kategorii w fazie 3.'],
 ];
 

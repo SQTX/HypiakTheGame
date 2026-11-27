@@ -255,7 +255,7 @@ export async function mount(container, ctx) {
           },
         },
         h('h2', null, 'Wybór kategorii do fazy 3'),
-        h('p', { class: 'hint' }, 'Kategorie „auto” przechodzą same. Przy remisie tego samego autora wybierz jedną kategorię. Możesz też dodać kategorie dodatkowe (np. gdy autor miał mniej niż trzy).'),
+        h('p', { class: 'hint' }, 'Kategorie „auto” przechodzą same. Przy remisie tego samego autora wybierz jedną kategorię. Możesz też dodać kategorie dodatkowe (np. gdy autor zgłosił mniej kategorii niż limit).'),
         h(
           'div',
           { class: 'table-wrap' },
