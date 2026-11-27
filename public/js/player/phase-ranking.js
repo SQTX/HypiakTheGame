@@ -14,15 +14,22 @@ const ERRORS = {
 const rankPoints = (x) => Array.from({ length: x }, (_, i) => (i === 0 ? x + 2 : x - i));
 
 export function mount(container, ctx) {
+  let render = null; // AbortController bieżącego rysowania (sprząta Sortable i beforeunload przy przeładowaniu)
   const load = () => {
+    render?.abort();
+    render = new AbortController();
+    const local = render;
+    const onAbort = () => local.abort();
+    ctx.signal.addEventListener('abort', onAbort, { once: true });
+    local.signal.addEventListener('abort', () => ctx.signal.removeEventListener('abort', onAbort), { once: true });
     container.replaceChildren(loadingView());
     ctx
       .api('GET', '/api/rankings')
       .then(({ categories }) => {
-        if (!ctx.signal.aborted) renderList(container, ctx, categories, load);
+        if (!local.signal.aborted) renderList(container, { ...ctx, signal: local.signal }, categories, load);
       })
       .catch((err) => {
-        if (!ctx.signal.aborted && !err.handled) container.replaceChildren(errorView(err, load));
+        if (!local.signal.aborted && !err.handled) container.replaceChildren(errorView(err, load));
       });
   };
   load();
@@ -125,7 +132,8 @@ function createSection(cat, ctx, { onChange, onGone }) {
     if (delta < 0) row.previousElementSibling.before(row);
     else row.nextElementSibling.after(row);
     changed();
-    row.querySelector(delta < 0 ? '.move-up' : '.move-down').focus?.();
+    const same = row.querySelector(delta < 0 ? '.move-up' : '.move-down');
+    (same.disabled ? row.querySelector(delta < 0 ? '.move-down' : '.move-up') : same).focus();
   }
 
   for (const id of order) {
@@ -138,12 +146,16 @@ function createSection(cat, ctx, { onChange, onGone }) {
         h('span', { class: 'rank-row__pos' }),
         trackCover(t),
         h('span', { class: 'track-row__text' }, h('span', { class: 'track-row__title' }, t.title), h('span', { class: 'muted small' }, trackMeta(t))),
-        h('span', { class: 'rank-row__pts badge badge--accent' }),
         h(
           'span',
-          { class: 'rank-row__moves' },
-          h('button', { type: 'button', class: 'move move-up', 'aria-label': 'Wyżej', onclick: () => move(id, -1) }, '▲'),
-          h('button', { type: 'button', class: 'move move-down', 'aria-label': 'Niżej', onclick: () => move(id, 1) }, '▼'),
+          { class: 'rank-row__side' },
+          h('span', { class: 'rank-row__pts badge badge--accent' }),
+          h(
+            'span',
+            { class: 'rank-row__moves' },
+            h('button', { type: 'button', class: 'move move-up', 'aria-label': `Przesuń „${t.title}” wyżej`, onclick: () => move(id, -1) }, '▲'),
+            h('button', { type: 'button', class: 'move move-down', 'aria-label': `Przesuń „${t.title}” niżej`, onclick: () => move(id, 1) }, '▼'),
+          ),
         ),
       ),
     );
