@@ -1,0 +1,240 @@
+// Faza 1 — gracz zgłasza do 3 kategorii (nazwa + opcjonalny opis). Jeden przycisk „Zapisz” zapisuje wszystkie.
+// Wyczyszczenie nazwy zapisanej kategorii = jej usunięcie przy zapisie.
+
+import { errorMessage, errorView, h, loadingView, toast } from '../ui.js';
+
+const SLOTS = 3;
+const MAX_NAME = 80;
+const MAX_DESCRIPTION = 200;
+
+const ERRORS = {
+  too_many: `Możesz zgłosić najwyżej ${SLOTS} kategorie.`,
+  bad_name: `Nazwa kategorii musi mieć od 1 do ${MAX_NAME} znaków.`,
+  bad_description: `Opis może mieć najwyżej ${MAX_DESCRIPTION} znaków.`,
+  bad_body: 'Nieprawidłowe dane formularza. Odśwież stronę i spróbuj ponownie.',
+  bad_category: 'Jedna z Twoich kategorii została w międzyczasie usunięta. Wczytano aktualną listę — sprawdź i zapisz ponownie.',
+};
+
+export function mount(container, ctx) {
+  const load = () => {
+    container.replaceChildren(loadingView());
+    ctx
+      .api('GET', '/api/categories/mine')
+      .then(({ categories }) => {
+        if (!ctx.signal.aborted) renderForm(container, ctx, categories, load);
+      })
+      .catch((err) => {
+        if (!ctx.signal.aborted && !err.handled) container.replaceChildren(errorView(err, load));
+      });
+  };
+  load();
+}
+
+function renderForm(container, ctx, initial, reload) {
+  const slots = Array.from({ length: SLOTS }, (_, i) => createSlot(i));
+  const savedCount = h('strong', null);
+  const dirtyNote = h('span', { class: 'action-bar__note', 'aria-live': 'polite' });
+  const submit = h('button', { type: 'submit', class: 'btn btn--primary btn--block' }, 'Zapisz');
+  let snapshot = '';
+
+  const serialize = () => JSON.stringify(slots.map((s) => [s.name.value.trim(), s.description.value.trim()]));
+  const updateDirty = () => {
+    const dirty = serialize() !== snapshot;
+    dirtyNote.textContent = dirty ? 'Masz niezapisane zmiany' : '';
+    return dirty;
+  };
+  const fill = (categories) => {
+    slots.forEach((slot, i) => slot.set(categories[i]));
+    savedCount.textContent = String(categories.length);
+    snapshot = serialize();
+    updateDirty();
+  };
+
+  const form = h(
+    'form',
+    { class: 'stack', novalidate: true, oninput: updateDirty, onsubmit: (e) => save(e) },
+    slots.map((s) => s.el),
+    h('div', { class: 'action-bar' }, dirtyNote, submit),
+  );
+
+  async function save(event) {
+    event.preventDefault();
+    const payload = [];
+    let firstInvalid = null;
+    for (const slot of slots) {
+      const problem = slot.validate();
+      if (problem) firstInvalid ??= problem;
+      else if (slot.name.value.trim()) payload.push(slot.payload());
+    }
+    if (firstInvalid) {
+      firstInvalid.focus();
+      toast('Popraw zaznaczone pola.', { type: 'error' });
+      return;
+    }
+
+    submit.disabled = true;
+    submit.textContent = 'Zapisywanie…';
+    try {
+      const { categories } = await ctx.api('PUT', '/api/categories/mine', { categories: payload });
+      if (ctx.signal.aborted) return;
+      fill(categories);
+      toast('Zapisano');
+    } catch (err) {
+      if (ctx.signal.aborted || err.handled) return;
+      toast(errorMessage(err, ERRORS), { type: 'error', duration: 5000 });
+      if (err.code === 'bad_category') reload();
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Zapisz';
+    }
+  }
+
+  const beforeUnload = (e) => {
+    if (updateDirty()) e.preventDefault();
+  };
+  window.addEventListener('beforeunload', beforeUnload);
+  ctx.signal.addEventListener('abort', () => window.removeEventListener('beforeunload', beforeUnload), { once: true });
+
+  container.replaceChildren(
+    h(
+      'section',
+      { class: 'stack' },
+      h(
+        'div',
+        { class: 'intro' },
+        h('h1', { class: 'intro__title' }, 'Twoje kategorie'),
+        h(
+          'p',
+          { class: 'muted' },
+          `Zgłoś do ${SLOTS} pomysłów na kategorie muzyczne, np. „Piosenki na długą drogę”. `,
+          'Inni gracze ocenią je anonimowo. Do końca fazy możesz je zmieniać.',
+        ),
+        h('p', { class: 'intro__progress' }, 'Zapisane: ', savedCount, ` z ${SLOTS}`),
+      ),
+      form,
+    ),
+  );
+  fill(initial);
+}
+
+let uid = 0;
+
+function createSlot(index) {
+  const id = `cat-${++uid}`;
+  let categoryId = null;
+
+  const name = h('input', {
+    id: `${id}-name`,
+    class: 'input',
+    type: 'text',
+    maxlength: MAX_NAME,
+    autocomplete: 'off',
+    enterkeyhint: 'next',
+    placeholder: 'np. Piosenki na długą drogę',
+    'aria-describedby': `${id}-name-count ${id}-error`,
+  });
+  const description = h('textarea', {
+    id: `${id}-desc`,
+    class: 'input textarea',
+    rows: 3,
+    maxlength: MAX_DESCRIPTION,
+    placeholder: 'Krótko: o co chodzi w tej kategorii?',
+    'aria-describedby': `${id}-desc-count`,
+  });
+  const nameCount = h('span', { id: `${id}-name-count`, class: 'counter' });
+  const descCount = h('span', { id: `${id}-desc-count`, class: 'counter' });
+  const error = h('p', { id: `${id}-error`, class: 'field-error', hidden: true });
+  const status = h('span', { class: 'badge' });
+  const clear = h(
+    'button',
+    {
+      type: 'button',
+      class: 'btn btn--ghost btn--sm',
+      onclick: () => {
+        name.value = '';
+        description.value = '';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        name.focus();
+      },
+    },
+    'Wyczyść',
+  );
+
+  const refreshUi = () => {
+    nameCount.textContent = `${name.value.length}/${MAX_NAME}`;
+    descCount.textContent = `${description.value.length}/${MAX_DESCRIPTION}`;
+    nameCount.classList.toggle('counter--full', name.value.length >= MAX_NAME);
+    descCount.classList.toggle('counter--full', description.value.length >= MAX_DESCRIPTION);
+    clear.hidden = !name.value && !description.value;
+  };
+  const showError = (message) => {
+    error.textContent = message ?? '';
+    error.hidden = !message;
+    name.toggleAttribute('aria-invalid', Boolean(message));
+  };
+
+  const el = h(
+    'fieldset',
+    { class: 'card slot' },
+    h('legend', { class: 'slot__legend' }, `Kategoria ${index + 1}`, status),
+    h(
+      'div',
+      { class: 'field' },
+      h('div', { class: 'field__head' }, h('label', { for: name.id }, 'Nazwa'), nameCount),
+      name,
+      error,
+    ),
+    h(
+      'div',
+      { class: 'field' },
+      h('div', { class: 'field__head' }, h('label', { for: description.id }, 'Opis (opcjonalnie)'), descCount),
+      description,
+    ),
+    h('div', { class: 'slot__actions' }, clear),
+  );
+  el.addEventListener('input', () => {
+    refreshUi();
+    if (!error.hidden) showError(null);
+  });
+
+  return {
+    el,
+    name,
+    description,
+    set(category) {
+      categoryId = category?.id ?? null;
+      name.value = category?.name ?? '';
+      description.value = category?.description ?? '';
+      status.textContent = categoryId ? 'zapisana' : '';
+      status.hidden = !categoryId;
+      status.className = categoryId ? 'badge badge--ok' : 'badge';
+      showError(null);
+      refreshUi();
+    },
+    validate() {
+      const n = name.value.trim();
+      const d = description.value.trim();
+      if (!n && d) {
+        showError('Podaj nazwę albo wyczyść opis.');
+        return name;
+      }
+      if (n.length > MAX_NAME) {
+        showError(ERRORS.bad_name);
+        return name;
+      }
+      if (d.length > MAX_DESCRIPTION) {
+        showError(ERRORS.bad_description);
+        return description;
+      }
+      showError(null);
+      return null;
+    },
+    payload() {
+      const item = { name: name.value.trim() };
+      const d = description.value.trim();
+      if (d) item.description = d;
+      if (categoryId) item.id = categoryId;
+      return item;
+    },
+  };
+}
