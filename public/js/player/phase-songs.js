@@ -15,7 +15,9 @@ const PICK_ERRORS = {
   bad_category: 'Tej kategorii nie ma już w grze. Wczytano aktualną listę.',
   unknown_track: 'Nie znaleziono tego utworu. Wyszukaj go ponownie.',
   bad_body: 'Nieprawidłowe dane. Odśwież stronę i spróbuj ponownie.',
+  bad_manual: 'Podaj wykonawcę i tytuł (każde do 100 znaków).',
 };
+const MANUAL_MAX = 100;
 
 export function mount(container, ctx) {
   const load = () => {
@@ -100,6 +102,7 @@ function createCard(cat, ctx, { onOpen, onSaved, onGone }) {
   let timer = null;
   let inflight = null;
   let saving = false;
+  let manual = false; // formularz „Brakuje na liście”: wykonawca + tytuł wpisane ręcznie
 
   const body = h('div', { class: 'song-card__body' });
   const card = {
@@ -113,6 +116,7 @@ function createCard(cat, ctx, { onOpen, onSaved, onGone }) {
     closeSearch() {
       if (track && searching) {
         searching = false;
+        manual = false;
         stopSearch();
         render();
       }
@@ -140,12 +144,72 @@ function createCard(cat, ctx, { onOpen, onSaved, onGone }) {
       );
       return;
     }
-    renderSearch();
+    if (manual) renderManual();
+    else renderSearch();
+  }
+
+  async function save(payload, onFail) {
+    if (saving) return;
+    saving = true;
+    stopSearch();
+    try {
+      const res = await ctx.api('PUT', `/api/songs/${cat.id}`, payload);
+      if (signal.aborted) return;
+      track = res?.track ?? track;
+      searching = false;
+      manual = false;
+      render();
+      toast('Zapisano');
+      onSaved();
+    } catch (err) {
+      if (signal.aborted || err.handled) return;
+      onFail?.();
+      toast(`Nie zapisano. ${errorMessage(err, PICK_ERRORS)}`, { type: 'error', duration: 5000 });
+      if (err.code === 'bad_category') onGone();
+    } finally {
+      saving = false;
+    }
+  }
+
+  function renderManual() {
+    const field = (id, label, value) => {
+      const input = h('input', { id, class: 'input', type: 'text', maxlength: MANUAL_MAX, autocomplete: 'off', required: true, value });
+      return [h('div', { class: 'field' }, h('label', { for: id }, label), input), input];
+    };
+    const [artistField, artist] = field(`manual-artist-${cat.id}`, 'Wykonawca', '');
+    const [titleField, title] = field(`manual-title-${cat.id}`, 'Tytuł', '');
+    const submit = h('button', { type: 'submit', class: 'btn btn--primary btn--block' }, 'Zapisz piosenkę');
+    const form = h(
+      'form',
+      {
+        class: 'stack manual-form',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const a = artist.value.trim();
+          const t = title.value.trim();
+          if (!a || !t) {
+            toast(PICK_ERRORS.bad_manual, { type: 'error' });
+            (a ? title : artist).focus();
+            return;
+          }
+          submit.disabled = true;
+          save({ manual: { artist: a, title: t } }, () => { submit.disabled = false; });
+        },
+      },
+      h('p', { class: 'muted small' }, 'Nie ma jej w wyszukiwarce? Wpisz wykonawcę i tytuł.'),
+      artistField,
+      titleField,
+      submit,
+      h('button', { type: 'button', class: 'btn btn--ghost btn--sm', onclick: () => { manual = false; render(); body.querySelector('input')?.focus(); } }, 'Wróć do wyszukiwarki'),
+    );
+    body.replaceChildren(form);
+    artist.focus();
   }
 
   function openSearch() {
     onOpen(card);
     searching = true;
+    manual = false;
     query = '';
     render();
     body.querySelector('input')?.focus();
@@ -215,28 +279,16 @@ function createCard(cat, ctx, { onOpen, onSaved, onGone }) {
 
     async function pick(t, list) {
       if (saving) return;
-      saving = true;
       list.classList.add('result-list--busy');
-      stopSearch();
-      try {
-        const res = await ctx.api('PUT', `/api/songs/${cat.id}`, { spotifyId: t.spotifyId });
-        if (signal.aborted) return;
-        track = res?.track ?? t;
-        searching = false;
-        render();
-        toast('Zapisano');
-        onSaved();
-      } catch (err) {
-        if (signal.aborted || err.handled) return;
-        list.classList.remove('result-list--busy');
-        toast(`Nie zapisano. ${errorMessage(err, PICK_ERRORS)}`, { type: 'error', duration: 5000 });
-        if (err.code === 'bad_category') onGone();
-      } finally {
-        saving = false;
-      }
+      await save({ spotifyId: t.spotifyId }, () => list.classList.remove('result-list--busy'));
     }
 
-    body.replaceChildren(input, status, results);
+    const missing = h(
+      'button',
+      { type: 'button', class: 'btn btn--ghost btn--sm', onclick: () => { stopSearch(); manual = true; render(); } },
+      'Brakuje na liście? Wpisz ręcznie',
+    );
+    body.replaceChildren(input, status, results, missing);
     if (track) {
       body.append(h('button', { type: 'button', class: 'btn btn--ghost btn--sm', onclick: () => { searching = false; stopSearch(); render(); } }, 'Anuluj'));
     }

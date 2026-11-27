@@ -98,7 +98,8 @@ let uid = 0;
 
 function createCard(cat, signal, save) {
   const titleId = `cv-${++uid}`;
-  let confirmed = POINTS.includes(cat.myPoints) ? cat.myPoints : 0;
+  // null = jeszcze nie ocenione (0 pkt to też ocena — liczy się dopiero po kliknięciu).
+  let confirmed = POINTS.includes(cat.myPoints) ? cat.myPoints : null;
   let shown = confirmed;
   let queue = Promise.resolve();
 
@@ -110,12 +111,14 @@ function createCard(cat, signal, save) {
       h('span', { class: 'segmented__unit' }, 'pkt'),
     ),
   );
+  let card = null;
   const paint = () => {
-    for (const b of buttons) {
+    buttons.forEach((b, i) => {
       const on = Number(b.dataset.points) === shown;
       b.setAttribute('aria-checked', String(on));
-      b.tabIndex = on ? 0 : -1;
-    }
+      b.tabIndex = on || (shown === null && i === 0) ? 0 : -1;
+    });
+    card?.classList.toggle('vote-card--unrated', shown === null);
   };
 
   // Zapisy jednej karty idą po kolei, więc szybkie stuknięcia nie zapiszą się w złej kolejności.
@@ -140,19 +143,22 @@ function createCard(cat, signal, save) {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step) return;
     e.preventDefault();
-    const next = POINTS[(POINTS.indexOf(shown) + step + POINTS.length) % POINTS.length];
+    const from = shown === null ? (step > 0 ? -1 : 0) : POINTS.indexOf(shown);
+    const next = POINTS[(from + step + POINTS.length) % POINTS.length];
     choose(next);
     buttons[POINTS.indexOf(next)].focus();
   }
 
-  paint();
-  return h(
+  card = h(
     'li',
     { class: 'card vote-card' },
     h('h2', { id: titleId, class: 'vote-card__title' }, cat.name),
     cat.description && h('p', { class: 'vote-card__desc muted' }, cat.description),
     group,
+    h('p', { class: 'vote-card__hint muted small' }, 'Nie oceniono — wybierz 0, 1 lub 3 pkt'),
   );
+  paint();
+  return card;
 }
 
 function debounce(fn, ms) {

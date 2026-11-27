@@ -170,3 +170,31 @@ test('phase 4: dedupe, own songs hidden, ranking validation, saved order, no lea
     await app.close();
   }
 });
+
+test('phase 3: manual artist + title pick, duplicates merge, validation', async () => {
+  const { app, call, c1 } = await setup();
+  try {
+    setPhase(app.db, 'songs_submit');
+    let r = await call('bobby', 'PUT', `/api/songs/${c1}`, { manual: { artist: '  Kult ', title: 'Arahja' } });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.track.artists, 'Kult');
+    assert.equal(r.body.track.title, 'Arahja');
+    assert.match(r.body.track.spotifyId, /^manual-[0-9a-f]{20}$/);
+    noLeak(r, 'bobby');
+    // ta sama piosenka wpisana inaczej (wielkość liter, spacje) = ten sam utwór → wspólna (D7)
+    const r2 = await call('carol', 'PUT', `/api/songs/${c1}`, { manual: { artist: 'KULT', title: '  arahja  ' } });
+    assert.equal(r2.status, 200);
+    assert.equal(r2.body.track.spotifyId, r.body.track.spotifyId);
+    const mine = (await call('bobby', 'GET', '/api/songs/mine')).body.categories.find((c) => c.id === c1);
+    assert.equal(mine.track.title, 'Arahja');
+    for (const manual of [{ artist: '', title: 'x' }, { artist: 'x', title: '   ' }, { artist: 'x'.repeat(101), title: 'y' }, { artist: 1, title: 'y' }, null, 'Kult']) {
+      r = await call('bobby', 'PUT', `/api/songs/${c1}`, { manual });
+      assert.deepEqual([r.status, r.body], [400, { error: 'bad_manual' }], JSON.stringify(manual));
+    }
+    setPhase(app.db, 'songs_vote');
+    const alice = (await call('alice', 'GET', '/api/rankings')).body.categories.find((c) => c.id === c1);
+    assert.equal(alice.songs.filter((s) => s.spotifyId === r2.body.track.spotifyId).length, 1);
+  } finally {
+    await app.close();
+  }
+});

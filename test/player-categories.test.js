@@ -164,7 +164,7 @@ test('phase 2: list excludes own/rejected, shuffled per user, votes upsert', asy
     assert.deepEqual(r.body.categories.map((c) => c.id).sort((x, y) => x - y), bobIds);
     for (const c of r.body.categories) {
       assert.deepEqual(Object.keys(c).sort(), ['description', 'id', 'myPoints', 'name']);
-      assert.equal(c.myPoints, 0);
+      assert.equal(c.myPoints, null); // brak głosu ≠ 0 pkt
     }
     assertNoLeaks(r.body, { otherLogins: others });
     assert.deepEqual((await call(ca, 'GET', '/api/category-votes')).body, r.body); // deterministyczne
@@ -199,7 +199,7 @@ test('phase 2: list excludes own/rejected, shuffled per user, votes upsert', asy
     // bob widzi inną listę (nie ma własnych kategorii bobIds)
     const bobList = (await call(cb, 'GET', '/api/category-votes')).body.categories;
     assert.deepEqual(bobList.map((c) => c.id), [aliceCat]);
-    assert.equal(bobList[0].myPoints, 0);
+    assert.equal(bobList[0].myPoints, null);
 
     setPhase(app.db, 'categories_select');
     assert.equal((await call(ca, 'PUT', `/api/category-votes/${bobIds[3]}`, { points: 1 })).status, 409);

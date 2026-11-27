@@ -4,6 +4,7 @@ import { advanceIfDue, getGame, requirePhase } from '../game/phases.js';
 import { normalizeRanking, seededShuffle } from '../game/scoring.js';
 import { eligibleFor, qualifiedCategories, songsForCategory, trackFromRow } from '../game/songs.js';
 import { HttpError } from '../http-error.js';
+import { manualTrack } from '../music/manual.js';
 
 export const playerRouter = Router();
 
@@ -145,7 +146,7 @@ playerRouter.get('/category-votes', requireUser, requirePhase('categories_vote')
     const userId = req.user.id;
     const rows = db
       .prepare(
-        `SELECT c.id, c.name, c.description, COALESCE(v.points, 0) AS myPoints
+        `SELECT c.id, c.name, c.description, v.points AS myPoints
          FROM categories c LEFT JOIN category_votes v ON v.category_id = c.id AND v.voter_id = ?
          WHERE c.status = 'active' AND c.author_id != ? ORDER BY c.id`,
       )
@@ -206,17 +207,30 @@ playerRouter.put('/songs/:categoryId', requireUser, requirePhase('songs_submit')
   try {
     const { db, music, clock } = req.app.locals;
     const cat = requireQualified(db, req.params.categoryId);
-    const spotifyId = req.body?.spotifyId;
-    if (typeof spotifyId !== 'string' || spotifyId === '') throw new HttpError(400, 'bad_body');
-    const track = await music.getTrack(spotifyId);
-    if (!track) throw new HttpError(400, 'unknown_track');
+    let track;
+    const isManual = req.body?.manual !== undefined;
+    if (isManual) {
+      track = manualTrack(req.body.manual);
+      if (!track) throw new HttpError(400, 'bad_manual');
+    } else {
+      const spotifyId = req.body?.spotifyId;
+      if (typeof spotifyId !== 'string' || spotifyId === '') throw new HttpError(400, 'bad_body');
+      track = await music.getTrack(spotifyId);
+      if (!track) throw new HttpError(400, 'unknown_track');
+    }
     db.exec('BEGIN');
     try {
+      // Ręczny wpis: zostaje pisownia pierwszego zgłoszenia (ten sam utwór od kilku osób).
+      // Utwór z wyszukiwarki: odświeżamy metadane z dostawcy.
+      const onConflict = isManual
+        ? 'DO NOTHING'
+        : `DO UPDATE SET title = excluded.title, artists = excluded.artists,
+           album = excluded.album, year = excluded.year, cover_url = excluded.cover_url`;
       db.prepare(
         `INSERT INTO tracks (spotify_id, title, artists, album, year, cover_url) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(spotify_id) DO UPDATE SET title = excluded.title, artists = excluded.artists,
-           album = excluded.album, year = excluded.year, cover_url = excluded.cover_url`,
+         ON CONFLICT(spotify_id) ${onConflict}`,
       ).run(track.spotifyId, track.title, track.artists, track.album ?? null, track.year ?? null, track.coverUrl ?? null);
+      if (isManual) track = trackFromRow(db.prepare('SELECT * FROM tracks WHERE spotify_id = ?').get(track.spotifyId));
       db.prepare(
         `INSERT INTO submissions (category_id, user_id, spotify_id, created_at) VALUES (?, ?, ?, ?)
          ON CONFLICT(category_id, user_id) DO UPDATE SET spotify_id = excluded.spotify_id, created_at = excluded.created_at`,
