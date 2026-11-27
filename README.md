@@ -92,8 +92,15 @@ Tworzy `backups/hypiak-RRRR-MM-DD-GGmm.db` i zostawia 14 najnowszych. Codzienny 
 15 4 * * * cd /var/www/hypiak && /usr/bin/npm run backup >> /var/www/hypiak/backups/cron.log 2>&1
 ```
 
-Odtwarzanie: `sudo -u hypiak pm2 stop hypiak`, skopiuj wybrany plik na `/var/www/hypiak/data/hypiak.db`
-(usuń też stare `hypiak.db-wal` i `hypiak.db-shm`, jeśli są), `sudo -u hypiak pm2 start hypiak`.
+Odtwarzanie:
+
+```bash
+sudo -u hypiak pm2 stop hypiak
+sudo -u hypiak rm -f /var/www/hypiak/data/hypiak.db-wal /var/www/hypiak/data/hypiak.db-shm
+sudo -u hypiak cp /var/www/hypiak/backups/hypiak-RRRR-MM-DD-GGmm.db /var/www/hypiak/data/hypiak.db
+sudo -u hypiak pm2 start hypiak
+```
+
 Dobrze od czasu do czasu ściągnąć `backups/` na własny komputer (`scp`).
 
 ## Przydatne na serwerze

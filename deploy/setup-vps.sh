@@ -19,6 +19,7 @@ if [[ -n "$DOMAIN" ]]; then
 else
   SERVER_NAME="_"; DEFAULT_SERVER=" default_server"
   HOST_LABEL="$(hostname -I | awk '{print $1}')"
+  HOST_LABEL="${HOST_LABEL:-IP_SERWERA}"
 fi
 
 [[ $EUID -eq 0 ]] || { echo "Uruchom jako root"; exit 1; }
@@ -52,6 +53,7 @@ fi
 echo "==> Katalog aplikacji ${APP_DIR}"
 install -d -o "$APP_USER" -g "$APP_USER" "$APP_DIR"
 install -d -m 700 -o "$APP_USER" -g "$APP_USER" "$APP_DIR/data"
+install -d -m 700 -o "$APP_USER" -g "$APP_USER" "$APP_DIR/backups"
 if [[ ! -f "$APP_DIR/.env" ]]; then
   # Ten sam DB_PATH dla PM2 i dla skryptów CLI (create-admin, seed, backup)
   cat > "$APP_DIR/.env" <<ENV

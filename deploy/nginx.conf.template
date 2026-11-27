@@ -1,5 +1,5 @@
 # Nginx: reverse proxy dla Hypiak The Game.
-# __SERVER_NAME__, __DEFAULT_SERVER__ i __APP_DIR__ podmienia setup-vps.sh.
+# Znaczniki w formie __NAZWA__ (nazwa serwera, default_server, katalog aplikacji) podmienia setup-vps.sh.
 # Gra działa po HTTP na IP serwera (decyzja właściciela). Domena + HTTPS: certbot --nginx -d twoja.domena
 
 upstream hypiak_node {

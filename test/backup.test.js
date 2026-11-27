@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runBackup } from '../scripts/backup.js';
@@ -25,6 +25,20 @@ test('backup copies the database and prunes old files', async () => {
     const copy = new DatabaseSync(path.join(dir, files[2]));
     assert.equal(copy.prepare('SELECT v FROM t').get().v, 'hello');
     copy.close();
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('backup with missing source throws and prunes nothing', async () => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'hypiak-backup-'));
+  try {
+    const dir = path.join(tmp, 'backups');
+    mkdirSync(dir);
+    writeFileSync(path.join(dir, 'hypiak-2026-01-01-0300.db'), 'x');
+    await assert.rejects(runBackup({ dbPath: path.join(tmp, 'nope.db'), dir, keep: 0 }), /brak bazy/);
+    assert.deepEqual(readdirSync(dir), ['hypiak-2026-01-01-0300.db']);
+    assert.equal(existsSync(path.join(tmp, 'nope.db')), false);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
