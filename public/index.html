@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hypiak The Game</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="hud">
+    <h1>Hypiak The Game</h1>
+    <div class="status">
+      <span id="conn" class="badge badge--off">offline</span>
+      <span>graczy: <strong id="players">0</strong></span>
+      <span>ping: <strong id="ping">–</strong> ms</span>
+    </div>
+  </header>
+
+  <main>
+    <canvas id="game" width="960" height="540"></canvas>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

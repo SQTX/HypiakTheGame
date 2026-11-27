@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Git hook na VPS: po `git push production main` wdraża kod i przeładowuje aplikację.
+set -euo pipefail
+
+APP_DIR="__APP_DIR__"
+GIT_DIR="__GIT_DIR__"
+BRANCH="main"
+
+while read -r _old _new ref; do
+  if [[ "$ref" != "refs/heads/$BRANCH" ]]; then
+    echo "[deploy] pomijam $ref (wdrażam tylko $BRANCH)"
+    continue
+  fi
+
+  echo "[deploy] checkout $BRANCH -> $APP_DIR"
+  git --work-tree="$APP_DIR" --git-dir="$GIT_DIR" checkout -f "$BRANCH"
+
+  cd "$APP_DIR"
+  echo "[deploy] npm ci"
+  npm ci --omit=dev --no-audit --no-fund
+
+  echo "[deploy] pm2 reload"
+  pm2 startOrReload ecosystem.config.cjs --update-env
+  pm2 save
+
+  echo "[deploy] gotowe ✔"
+done

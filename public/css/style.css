@@ -1,0 +1,68 @@
+:root {
+  --bg: #0f1115;
+  --panel: #181b22;
+  --text: #e6e8ee;
+  --muted: #8a90a0;
+  --ok: #3ecf8e;
+  --off: #e5484d;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--panel);
+}
+
+.hud h1 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.status {
+  display: flex;
+  gap: 16px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--bg);
+}
+.badge--ok  { background: var(--ok); }
+.badge--off { background: var(--off); }
+
+main {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+#game {
+  max-width: 100%;
+  height: auto;
+  background: #000;
+  border-radius: 8px;
+}
