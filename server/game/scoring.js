@@ -6,7 +6,7 @@ export function rankPoints(x) {
 
 export function normalizeRanking(saved, eligible) {
   const set = new Set(eligible);
-  const kept = saved.filter((id) => set.has(id));
+  const kept = [...new Set(saved)].filter((id) => set.has(id));
   const keptSet = new Set(kept);
   const missing = eligible.filter((id) => !keptSet.has(id)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return [...kept, ...missing];
@@ -19,7 +19,7 @@ export function scoreCategory({ songs, rankings }) {
     if (eligible.length === 0) continue;
     const ranked = normalizeRanking(order, eligible);
     const pts = rankPoints(eligible.length);
-    ranked.forEach((id, i) => points.set(id, points.get(id) + pts[i]));
+    ranked.slice(0, pts.length).forEach((id, i) => points.set(id, points.get(id) + pts[i]));
   }
   return songs
     .map((s) => {

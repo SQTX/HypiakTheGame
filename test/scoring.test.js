@@ -71,11 +71,12 @@ test('playerTotals sums pointsPerSubmitter', () => {
     ],
   });
   const totals = playerTotals([cat, cat]);
-  const by = Object.fromEntries(totals.map((t) => [t.userId, t.points]));
-  assert.equal(by[3], 4);
-  assert.equal(by[4], 4);
-  assert.equal(by[1], 8);
-  assert.ok(totals[0].points >= totals[totals.length - 1].points);
+  assert.deepEqual(totals, [
+    { userId: 1, points: 8 },
+    { userId: 2, points: 4 },
+    { userId: 3, points: 4 },
+    { userId: 4, points: 4 },
+  ]);
 });
 
 test('qualifyCategories', () => {
@@ -121,4 +122,20 @@ test('seededShuffle is deterministic and non-mutating', () => {
   assert.notDeepEqual(a, seededShuffle(input, 'b'));
   assert.deepEqual(input, copy);
   assert.deepEqual([...a].sort((x, y) => x - y), copy);
+});
+
+test('normalizeRanking dedupes saved ids', () => {
+  assert.deepEqual(normalizeRanking(['A', 'A', 'B'], ['A', 'B', 'C']), ['A', 'B', 'C']);
+});
+
+test('scoreCategory ignores duplicate ids in a ranking', () => {
+  const s = [
+    { spotifyId: 'A', submitters: [1] },
+    { spotifyId: 'B', submitters: [2] },
+    { spotifyId: 'C', submitters: [3] },
+  ];
+  const dup = scoreCategory({ songs: s, rankings: [{ voterId: 9, order: ['A', 'A', 'B', 'B'] }] });
+  const clean = scoreCategory({ songs: s, rankings: [{ voterId: 9, order: ['A', 'B'] }] });
+  assert.deepEqual(dup, clean);
+  assert.ok(dup.every((r) => Number.isFinite(r.points)));
 });
