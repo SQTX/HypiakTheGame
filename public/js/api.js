@@ -2,6 +2,8 @@
 // api(method, path, body?) → Promise<dane | null (204)>; błąd → ApiError { status, code, body }.
 // 401 poza stroną logowania przekierowuje na /login.html (z ?next= wskazującym bieżącą stronę).
 
+import { safeNext } from './safe-next.js';
+
 export class ApiError extends Error {
   constructor(status, code, body = null) {
     super(`API ${status}: ${code}`);
@@ -18,7 +20,7 @@ const LOGIN_PAGE = '/login.html';
 export const onLoginPage = () => location.pathname === LOGIN_PAGE;
 
 export function redirectToLogin() {
-  const next = location.pathname + location.search;
+  const next = safeNext(location.pathname + location.search, location.origin);
   const query = next === '/' ? '' : `?next=${encodeURIComponent(next)}`;
   location.replace(LOGIN_PAGE + query);
 }

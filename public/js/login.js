@@ -1,6 +1,7 @@
 // Strona logowania: login + 4-cyfrowy PIN. Zalogowanego od razu przenosi dalej.
 
 import { api } from './api.js';
+import { safeNext } from './safe-next.js';
 import { errorMessage, formatTime } from './ui.js';
 
 const form = document.getElementById('login-form');
@@ -10,10 +11,7 @@ const errorBox = document.getElementById('login-error');
 const submit = document.getElementById('login-submit');
 
 // Tylko ścieżki tej samej strony (np. /admin.html) — bez przekierowań na obce adresy.
-function nextUrl() {
-  const next = new URLSearchParams(location.search).get('next');
-  return next && /^\/(?![/\\])/.test(next) && !next.startsWith('/login.html') ? next : '/';
-}
+const nextUrl = () => safeNext(new URLSearchParams(location.search).get('next'), location.origin);
 
 function showError(message, field) {
   errorBox.textContent = message;

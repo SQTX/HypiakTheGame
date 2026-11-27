@@ -76,7 +76,7 @@ function render(state) {
   }
 }
 
-function renderHeader({ user, phase, endsAt }, { signal, refresh }) {
+function renderHeader({ user, phase, endsAt }, { signal }) {
   let timeBlock = null;
   if (endsAt) {
     const left = h('strong', null);
@@ -92,7 +92,7 @@ function renderHeader({ user, phase, endsAt }, { signal, refresh }) {
       render: (el, ms) => {
         el.textContent = ms > 0 ? formatRemaining(ms) : 'chwilę…';
       },
-      onEnd: () => setTimeout(refresh, 1500),
+      onEnd: () => refreshAfterDeadline(signal, phase, endsAt),
     });
   }
 
@@ -126,6 +126,26 @@ function renderHeader({ user, phase, endsAt }, { signal, refresh }) {
       ),
     ),
   );
+}
+
+// Po upływie terminu serwer przełącza fazę przy najbliższym żądaniu: sprawdź po 1,5 s, a jeśli faza
+// (i termin) się nie zmieniły — jeszcze raz po 10 s. Oba timery giną razem z widokiem (signal).
+function refreshAfterDeadline(signal, phase, endsAt) {
+  let timer = null;
+  const attempt = (delay, last) => {
+    timer = setTimeout(async () => {
+      try {
+        const state = await api('GET', '/api/state');
+        if (signal.aborted) return;
+        if (state.phase !== phase || state.endsAt !== endsAt) render(state);
+        else if (!last) attempt(10_000, true);
+      } catch (err) {
+        if (!signal.aborted && !err.handled && !last) attempt(10_000, true);
+      }
+    }, delay);
+  };
+  signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  attempt(1500, false);
 }
 
 async function logout(event) {

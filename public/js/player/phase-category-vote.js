@@ -62,7 +62,7 @@ function renderList(container, ctx, categories, reload) {
     'ul',
     { class: 'card-list' },
     categories.map((cat) =>
-      createCard(cat, async (points) => {
+      createCard(cat, ctx.signal, async (points) => {
         try {
           await ctx.api('PUT', `/api/category-votes/${cat.id}`, { points });
           if (!ctx.signal.aborted) syncProgress();
@@ -96,7 +96,7 @@ function createProgress(initial) {
 
 let uid = 0;
 
-function createCard(cat, save) {
+function createCard(cat, signal, save) {
   const titleId = `cv-${++uid}`;
   let confirmed = POINTS.includes(cat.myPoints) ? cat.myPoints : 0;
   let shown = confirmed;
@@ -119,10 +119,13 @@ function createCard(cat, save) {
   };
 
   // Zapisy jednej karty idą po kolei, więc szybkie stuknięcia nie zapiszą się w złej kolejności.
+  // Po zastąpieniu widoku (signal przerwany) nic już nie kolejkujemy ani nie wysyłamy.
   function choose(points) {
+    if (signal.aborted) return;
     shown = points;
     paint();
     queue = queue.then(async () => {
+      if (signal.aborted) return;
       const ok = await save(points);
       if (ok) confirmed = points;
       else if (shown === points) {
