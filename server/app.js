@@ -1,0 +1,43 @@
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import express from 'express';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const isProd = process.env.NODE_ENV === 'production';
+
+export function createApp({ db, music, clock = { now: () => new Date() } }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 'loopback');
+  app.locals.db = db;
+  app.locals.music = music;
+  app.locals.clock = clock;
+
+  app.use(express.json());
+
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok', uptime: process.uptime() });
+  });
+
+  app.get('/vendor/sortable.esm.js', (_req, res) => {
+    res.sendFile(path.join(root, 'node_modules/sortablejs/modular/sortable.esm.js'));
+  });
+
+  // Routery /api (auth, player, admin, music) montowane są tutaj w kolejnych zadaniach.
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'not_found' });
+  });
+
+  app.use(express.static(path.join(root, 'public'), { maxAge: isProd ? '1h' : 0 }));
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, _req, res, _next) => {
+    const status = err.status ?? 500;
+    const code = err.status && typeof err.code === 'string' ? err.code : status === 400 ? 'bad_request' : 'internal_error';
+    if (status >= 500) console.error('[hypiak]', err);
+    res.status(status).json({ error: code });
+  });
+
+  return app;
+}

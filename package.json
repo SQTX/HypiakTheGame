@@ -6,15 +6,15 @@
   "type": "module",
   "main": "server/index.js",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=24"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch-path=server server/index.js",
-    "start": "node --env-file-if-exists=.env server/index.js",
-    "test": "node --test \"test/**/*.test.js\""
+    "dev": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env --watch-path=server server/index.js",
+    "start": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env server/index.js",
+    "test": "node --no-warnings=ExperimentalWarning --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "express": "^5.1.0",
-    "socket.io": "^4.8.1"
+    "sortablejs": "^1.15.7"
   }
 }

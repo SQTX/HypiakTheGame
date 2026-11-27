@@ -1,34 +1,47 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp } from '../server/index.js';
+import { startTestApp } from './helpers.js';
 
 test('GET /health zwraca ok', async () => {
-  const { httpServer, io } = createApp();
-  await new Promise((r) => httpServer.listen(0, '127.0.0.1', r));
-  const { port } = httpServer.address();
-
+  const t = await startTestApp();
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/health`);
+    const res = await fetch(`${t.base}/health`);
     assert.equal(res.status, 200);
-    const body = await res.json();
-    assert.equal(body.status, 'ok');
+    assert.equal((await res.json()).status, 'ok');
   } finally {
-    io.close();
-    await new Promise((r) => httpServer.close(r));
+    await t.close();
   }
 });
 
 test('GET / serwuje index.html', async () => {
-  const { httpServer, io } = createApp();
-  await new Promise((r) => httpServer.listen(0, '127.0.0.1', r));
-  const { port } = httpServer.address();
-
+  const t = await startTestApp();
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/`);
+    const res = await fetch(`${t.base}/`);
     assert.equal(res.status, 200);
     assert.match(await res.text(), /Hypiak The Game/);
   } finally {
-    io.close();
-    await new Promise((r) => httpServer.close(r));
+    await t.close();
+  }
+});
+
+test('GET /vendor/sortable.esm.js jest serwowany', async () => {
+  const t = await startTestApp();
+  try {
+    const res = await fetch(`${t.base}/vendor/sortable.esm.js`);
+    assert.equal(res.status, 200);
+    await res.text();
+  } finally {
+    await t.close();
+  }
+});
+
+test('nieznany endpoint API zwraca JSON z błędem', async () => {
+  const t = await startTestApp();
+  try {
+    const res = await fetch(`${t.base}/api/nope`);
+    assert.equal(res.status, 404);
+    assert.deepEqual(await res.json(), { error: 'not_found' });
+  } finally {
+    await t.close();
   }
 });
