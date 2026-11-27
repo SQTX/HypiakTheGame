@@ -189,8 +189,13 @@ inTransaction(db, () => {
 });
 
 const table = accounts.map((a) => `${a.login} ${a.pin}`).join('\n');
-writeFileSync(fileURLToPath(new URL('../seed-accounts.txt', import.meta.url)), `${table}\n`);
-console.log('Konta testowe (zapisane też w seed-accounts.txt):');
+// Domyślna baza -> seed-accounts.txt w korzeniu repo; własna --db -> plik obok tej bazy (nie nadpisujemy cudzych kont).
+const isDefaultDb = !('db' in args) && !process.env.DB_PATH;
+const accountsFile = isDefaultDb
+  ? fileURLToPath(new URL('../seed-accounts.txt', import.meta.url))
+  : `${dbPath}.accounts.txt`;
+if (dbPath !== ':memory:') writeFileSync(accountsFile, `${table}\n`);
+console.log(`Konta testowe${dbPath !== ':memory:' ? ` (zapisane też w ${accountsFile})` : ''}:`);
 console.table(accounts.map((a) => ({ login: a.login, nazwa: a.displayName, PIN: a.pin })));
 console.log(`Faza: ${getGame(db).phase}`);
 if (target === 'closed') {

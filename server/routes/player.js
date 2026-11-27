@@ -112,7 +112,14 @@ playerRouter.put('/categories/mine', requireUser, requirePhase('categories_submi
         keep.add(it.id);
       }
       for (const id of own) {
-        if (!keep.has(id)) db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+        if (keep.has(id)) continue;
+        // B11: nic, do czego odwołują się głosy/piosenki/rankingi, nie jest kasowane — kategoria jest odrzucana.
+        const used = db.prepare(
+          `SELECT 1 FROM category_votes WHERE category_id = ? UNION ALL SELECT 1 FROM submissions WHERE category_id = ?
+           UNION ALL SELECT 1 FROM song_rankings WHERE category_id = ? LIMIT 1`,
+        ).get(id, id, id);
+        if (used) db.prepare("UPDATE categories SET status = 'rejected', qualified = NULL WHERE id = ?").run(id);
+        else db.prepare('DELETE FROM categories WHERE id = ?').run(id);
       }
       const update = db.prepare('UPDATE categories SET name = ?, description = ? WHERE id = ? AND author_id = ?');
       const insert = db.prepare('INSERT INTO categories (author_id, name, description, created_at) VALUES (?, ?, ?, ?)');

@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import express from 'express';
 import { loadUser, requireAdmin, requireUser } from './auth.js';
+import { HttpError } from './http-error.js';
 import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
 import { musicRouter } from './routes/music.js';
@@ -16,6 +17,15 @@ export function createApp({ db, music, clock = { now: () => new Date() } }) {
   app.locals.db = db;
   app.locals.music = music;
   app.locals.clock = clock;
+
+  // Zapisy z treścią muszą być JSON-em (blokuje proste formularze cross-site).
+  app.use('/api', (req, res, next) => {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+      const hasBody = Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined;
+      if (hasBody && !req.is('application/json')) return res.status(415).json({ error: 'unsupported_media_type' });
+    }
+    next();
+  });
 
   app.use(express.json());
 
@@ -42,9 +52,11 @@ export function createApp({ db, music, clock = { now: () => new Date() } }) {
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
     const status = Number.isInteger(err.status) ? err.status : 500;
-    const code = status < 400 || status >= 500
+    const code = status < 400
       ? 'internal_error'
-      : typeof err.code === 'string' ? err.code : status === 413 ? 'payload_too_large' : 'bad_request';
+      : err instanceof HttpError && typeof err.code === 'string' ? err.code
+        : status >= 500 ? 'internal_error'
+          : typeof err.code === 'string' ? err.code : status === 413 ? 'payload_too_large' : 'bad_request';
     if (status >= 500) console.error('[hypiak]', err);
     res.status(status).json({ error: code });
   });

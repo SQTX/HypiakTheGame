@@ -92,8 +92,12 @@ adminRouter.post('/game/phase', (req, res) => {
   const phase = req.body?.phase;
   if (typeof phase !== 'string' || !PHASES.includes(phase)) throw new HttpError(400, 'bad_phase');
   const { phase: current, schedule } = getGame(db);
-  if (phase === 'songs_submit' && PHASES.indexOf(current) < PHASES.indexOf('songs_submit')) throw new HttpError(400, 'use_confirm');
+  const songsStart = PHASES.indexOf('songs_submit');
+  // Skok z faz przed songs_submit do songs_submit/songs_vote/closed omija kwalifikację — tylko przez potwierdzenie.
+  if (PHASES.indexOf(phase) >= songsStart && PHASES.indexOf(current) < songsStart) throw new HttpError(400, 'use_confirm');
   if (SCHEDULE_KEYS.includes(phase) && !schedule[phase]) throw new HttpError(400, 'schedule_missing');
+  // Termin już minął — advanceIfDue od razu cofnąłby ręczną zmianę.
+  if (SCHEDULE_KEYS.includes(phase) && phase !== 'reveal' && Date.parse(schedule[phase]) <= clock.now().getTime()) throw new HttpError(400, 'deadline_passed');
   setPhase(db, phase, { byUserId: req.user.id, now: clock.now() });
   res.json({ phase });
 });
