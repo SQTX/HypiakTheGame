@@ -88,6 +88,8 @@ async function start() {
       button.setAttribute('aria-selected', String(on));
       button.tabIndex = on ? 0 : -1;
       if (on && focus) button.focus();
+      // zakładki-pigułki przewijają się poziomo na telefonie: pokaż wybraną (bez przewijania strony)
+      if (on) tablist.scrollLeft = button.offsetLeft - tablist.offsetLeft - (tablist.clientWidth - button.offsetWidth) / 2;
     }
     controller?.abort();
     controller = new AbortController();

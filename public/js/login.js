@@ -1,4 +1,5 @@
-// Strona logowania: login + 4-cyfrowy PIN. Zalogowanego od razu przenosi dalej.
+// Strona logowania: ekran startowy z „Zagraj”, potem login + 4-cyfrowy PIN. Zalogowanego od razu przenosi dalej.
+// Z ?next= (wygasła sesja) ekran startowy jest pomijany — od razu formularz.
 
 import { api } from './api.js';
 import { safeNext } from './safe-next.js';
@@ -9,11 +10,28 @@ const loginInput = document.getElementById('login');
 const pinInput = document.getElementById('pin');
 const errorBox = document.getElementById('login-error');
 const submit = document.getElementById('login-submit');
+const startScreen = document.getElementById('start-screen');
+const loginPanel = document.getElementById('login-panel');
+const playButton = document.getElementById('start-play');
+const backButton = document.getElementById('login-back');
 
 // Tylko ścieżki tej samej strony (np. /admin.html) — bez przekierowań na obce adresy.
 const nextUrl = () => safeNext(new URLSearchParams(location.search).get('next'), location.origin);
 
+// Widok: 'start' (ekran startowy) albo 'login' (formularz). Ukryty panel jest `inert` — poza kolejnością Tab.
+function showView(view, { focus = false } = {}) {
+  document.body.dataset.view = view;
+  startScreen.inert = view !== 'start';
+  loginPanel.inert = view !== 'login';
+  if (focus) (view === 'login' ? loginInput : playButton).focus();
+}
+
+showView(new URLSearchParams(location.search).has('next') ? 'login' : 'start');
+playButton.addEventListener('click', () => showView('login', { focus: true }));
+backButton.addEventListener('click', () => showView('start', { focus: true }));
+
 function showError(message, field) {
+  if (message) showView('login');
   errorBox.textContent = message;
   errorBox.hidden = !message;
   for (const input of [loginInput, pinInput]) input.toggleAttribute('aria-invalid', input === field);
@@ -22,7 +40,7 @@ function showError(message, field) {
 
 api('GET', '/api/me')
   .then(() => location.replace(nextUrl()))
-  .catch(() => loginInput.focus());
+  .catch(() => (document.body.dataset.view === 'login' ? loginInput : playButton).focus());
 
 pinInput.addEventListener('input', () => {
   const digits = pinInput.value.replace(/\D/g, '').slice(0, 4);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f1115">
+  <meta name="theme-color" content="#0a0a0a">
   <meta name="color-scheme" content="dark">
   <title>Logowanie — Hypiak The Game</title>
   <link rel="icon" href="data:,">
@@ -11,28 +11,50 @@
   <script type="module" src="/js/login.js"></script>
 </head>
 <body class="login-page">
-  <main class="container login">
-    <h1 class="login__brand">Hypiak The Game</h1>
-    <p class="muted login__lead">Muzyczna gra dla znajomych. Zaloguj się loginem i PIN-em od organizatora.</p>
+  <div class="start-bg" aria-hidden="true">
+    <span class="start-bg__blob start-bg__blob--1"></span>
+    <span class="start-bg__blob start-bg__blob--2"></span>
+    <span class="start-bg__blob start-bg__blob--3"></span>
+  </div>
 
-    <form id="login-form" class="card stack" novalidate>
-      <div class="field">
-        <label for="login">Login</label>
-        <input id="login" name="login" class="input" type="text" required
-               autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"
-               enterkeyhint="next" maxlength="64">
-      </div>
-      <div class="field">
-        <label for="pin">PIN</label>
-        <input id="pin" name="pin" class="input input--pin" type="password" required
-               inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="one-time-code"
-               enterkeyhint="go" aria-describedby="pin-hint">
-        <p id="pin-hint" class="muted small">4 cyfry</p>
-      </div>
-      <p id="login-error" class="form-error" role="alert" hidden></p>
-      <button id="login-submit" type="submit" class="btn btn--primary btn--block">Zaloguj</button>
-    </form>
+  <main class="container login">
+    <noscript><p class="card">Ta gra wymaga włączonej obsługi JavaScriptu.</p></noscript>
+
+    <div class="login__stage">
+      <!-- Ekran startowy: login.js pokazuje go (body[data-view="start"]) albo od razu formularz. -->
+      <section id="start-screen" class="start" aria-labelledby="start-title">
+        <h1 id="start-title" class="start__title">Hypiak The Game</h1>
+        <p class="start__tagline">Muzyczna gra dla znajomych</p>
+        <button id="start-play" type="button" class="btn btn--primary btn--xl start__play">Zagraj</button>
+      </section>
+
+      <section id="login-panel" class="login-panel" aria-labelledby="login-title">
+        <button id="login-back" type="button" class="btn btn--text btn--sm login__back">‹ Wróć</button>
+        <div class="login-panel__head">
+          <p class="login__brand">Hypiak The Game</p>
+          <h1 id="login-title" class="login__title">Zaloguj się</h1>
+          <p class="muted login__lead">Loginem i PIN-em od organizatora.</p>
+        </div>
+
+        <form id="login-form" class="card stack" novalidate>
+          <div class="field">
+            <label for="login">Login</label>
+            <input id="login" name="login" class="input" type="text" required
+                   autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"
+                   enterkeyhint="next" maxlength="64">
+          </div>
+          <div class="field">
+            <label for="pin">PIN</label>
+            <input id="pin" name="pin" class="input input--pin" type="password" required
+                   inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="one-time-code"
+                   enterkeyhint="go" aria-describedby="pin-hint">
+            <p id="pin-hint" class="muted small">4 cyfry</p>
+          </div>
+          <p id="login-error" class="form-error" role="alert" hidden></p>
+          <button id="login-submit" type="submit" class="btn btn--primary btn--block">Zaloguj</button>
+        </form>
+      </section>
+    </div>
   </main>
-  <noscript><p class="container">Ta gra wymaga włączonej obsługi JavaScriptu.</p></noscript>
 </body>
 </html>
