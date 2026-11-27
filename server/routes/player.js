@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { requireUser } from '../auth.js';
 import { advanceIfDue, getGame, requirePhase } from '../game/phases.js';
-import { seededShuffle } from '../game/scoring.js';
+import { normalizeRanking, seededShuffle } from '../game/scoring.js';
+import { eligibleFor, qualifiedCategories, songsForCategory, trackFromRow } from '../game/songs.js';
 import { HttpError } from '../http-error.js';
 
 export const playerRouter = Router();
@@ -25,6 +26,16 @@ const PROGRESS = {
       .get(userId, userId).n,
     total: db.prepare("SELECT COUNT(*) AS n FROM categories WHERE status = 'active' AND author_id != ?").get(userId).n,
   }),
+  songs_submit: (db, userId) => {
+    const cats = qualifiedCategories(db);
+    const has = db.prepare('SELECT 1 FROM submissions WHERE category_id = ? AND user_id = ?');
+    return { songs: cats.filter((c) => has.get(c.id, userId)).length, total: cats.length };
+  },
+  songs_vote: (db, userId) => {
+    const saved = db.prepare('SELECT 1 FROM song_rankings WHERE voter_id = ? AND category_id = ?');
+    const votable = qualifiedCategories(db).filter((c) => eligibleFor(songsForCategory(db, c.id), userId).length > 0);
+    return { ranked: votable.filter((c) => saved.get(userId, c.id)).length, total: votable.length };
+  },
 };
 
 function progressFor(db, phase, userId) {
@@ -44,7 +55,7 @@ playerRouter.get('/state', requireUser, (req, res, next) => {
       serverNow: now.toISOString(),
       progress: progressFor(db, phase, req.user.id),
     };
-    if (phase === 'closed') body.revealAt = schedule.reveal;
+    if (phase === 'closed') body.revealAt = schedule.reveal ?? null;
     res.json(body);
   } catch (err) {
     next(err);
@@ -153,6 +164,110 @@ playerRouter.put('/category-votes/:id', requireUser, requirePhase('categories_vo
       `INSERT INTO category_votes (voter_id, category_id, points) VALUES (?, ?, ?)
        ON CONFLICT(voter_id, category_id) DO UPDATE SET points = excluded.points`,
     ).run(req.user.id, id, points);
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+const parseId = (raw) => (/^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : NaN);
+
+function requireQualified(db, raw) {
+  const id = parseId(raw);
+  const cat = qualifiedCategories(db).find((c) => c.id === id);
+  if (!cat) throw new HttpError(400, 'bad_category');
+  return cat;
+}
+
+playerRouter.get('/songs/mine', requireUser, requirePhase('songs_submit'), (req, res, next) => {
+  try {
+    const { db } = req.app.locals;
+    const mine = db.prepare(
+      `SELECT t.* FROM submissions s JOIN tracks t ON t.spotify_id = s.spotify_id WHERE s.category_id = ? AND s.user_id = ?`,
+    );
+    const categories = qualifiedCategories(db).map((c) => {
+      const row = mine.get(c.id, req.user.id);
+      return { ...c, track: row ? trackFromRow(row) : null };
+    });
+    res.json({ categories });
+  } catch (err) {
+    next(err);
+  }
+});
+
+playerRouter.put('/songs/:categoryId', requireUser, requirePhase('songs_submit'), async (req, res, next) => {
+  try {
+    const { db, music, clock } = req.app.locals;
+    const cat = requireQualified(db, req.params.categoryId);
+    const spotifyId = req.body?.spotifyId;
+    if (typeof spotifyId !== 'string' || spotifyId === '') throw new HttpError(400, 'bad_body');
+    const track = await music.getTrack(spotifyId);
+    if (!track) throw new HttpError(400, 'unknown_track');
+    db.exec('BEGIN');
+    try {
+      db.prepare(
+        `INSERT INTO tracks (spotify_id, title, artists, album, year, cover_url) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(spotify_id) DO UPDATE SET title = excluded.title, artists = excluded.artists,
+           album = excluded.album, year = excluded.year, cover_url = excluded.cover_url`,
+      ).run(track.spotifyId, track.title, track.artists, track.album ?? null, track.year ?? null, track.coverUrl ?? null);
+      db.prepare(
+        `INSERT INTO submissions (category_id, user_id, spotify_id, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(category_id, user_id) DO UPDATE SET spotify_id = excluded.spotify_id, created_at = excluded.created_at`,
+      ).run(cat.id, req.user.id, track.spotifyId, clock.now().toISOString());
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+    res.json({ track });
+  } catch (err) {
+    next(err);
+  }
+});
+
+function eligibleIds(db, categoryId, userId) {
+  return eligibleFor(songsForCategory(db, categoryId), userId);
+}
+
+playerRouter.get('/rankings', requireUser, requirePhase('songs_vote'), (req, res, next) => {
+  try {
+    const { db } = req.app.locals;
+    const userId = req.user.id;
+    const categories = [];
+    for (const c of qualifiedCategories(db)) {
+      const eligible = eligibleIds(db, c.id, userId);
+      if (eligible.length === 0) continue;
+      const ids = eligible.map((s) => s.spotifyId);
+      const row = db.prepare('SELECT ranking FROM song_rankings WHERE voter_id = ? AND category_id = ?').get(userId, c.id);
+      const order = row
+        ? normalizeRanking(JSON.parse(row.ranking), ids)
+        : seededShuffle(ids, `r:${userId}:${c.id}`);
+      const byId = new Map(eligible.map((s) => [s.spotifyId, s.track]));
+      categories.push({ id: c.id, name: c.name, description: c.description, saved: Boolean(row), songs: order.map((id) => byId.get(id)) });
+    }
+    res.json({ categories });
+  } catch (err) {
+    next(err);
+  }
+});
+
+playerRouter.put('/rankings/:categoryId', requireUser, requirePhase('songs_vote'), (req, res, next) => {
+  try {
+    const { db, clock } = req.app.locals;
+    const userId = req.user.id;
+    const cat = requireQualified(db, req.params.categoryId);
+    const ids = eligibleIds(db, cat.id, userId).map((s) => s.spotifyId);
+    if (ids.length === 0) throw new HttpError(400, 'bad_category');
+    const order = req.body?.order;
+    if (!Array.isArray(order) || order.length !== ids.length || new Set(order).size !== order.length) {
+      throw new HttpError(400, 'bad_ranking');
+    }
+    const allowed = new Set(ids);
+    if (!order.every((id) => typeof id === 'string' && allowed.has(id))) throw new HttpError(400, 'bad_ranking');
+    db.prepare(
+      `INSERT INTO song_rankings (voter_id, category_id, ranking, saved_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(voter_id, category_id) DO UPDATE SET ranking = excluded.ranking, saved_at = excluded.saved_at`,
+    ).run(userId, cat.id, JSON.stringify(order), clock.now().toISOString());
     res.status(204).end();
   } catch (err) {
     next(err);
