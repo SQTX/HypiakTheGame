@@ -1,9 +1,19 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 import { openDb } from './db.js';
 import { createApp } from './app.js';
 import { advanceIfDue } from './game/phases.js';
 import { createMusicProvider } from './music/index.js';
 import { purgeExpired } from './auth.js';
+
+// .env ładowany ręcznie (nie flagą --env-file-if-exists, bo bez pliku tryb watch obserwuje cały katalog
+// i każdy zapis SQLite restartuje serwer). Wartości już ustawione w środowisku mają pierwszeństwo.
+if (existsSync('.env')) {
+  for (const [key, value] of Object.entries(parseEnv(readFileSync('.env', 'utf8')))) {
+    if (process.env[key] === undefined) process.env[key] = value;
+  }
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
