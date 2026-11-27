@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   key TEXT PRIMARY KEY,           -- 'login:<l>' | 'ip:<ip>'
   failed_count INTEGER NOT NULL,
   first_failed_at TEXT,
-  locked_until TEXT
+  locked_until TEXT,
+  lock_count INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS game (

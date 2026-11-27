@@ -5,6 +5,7 @@ export const SESSION_MAX_AGE_S = 30 * 24 * 60 * 60;
 const LOCK_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILS = 5;
 const IP_MAX_FAILS = 30;
+const LOCK_MAX_MS = 4 * 60 * 60 * 1000;
 
 export function generatePin() {
   return String(crypto.randomInt(0, 10000)).padStart(4, '0');
@@ -105,19 +106,26 @@ export function recordFailure(db, { loginKey, ipKey }, now) {
   const iso = now.toISOString();
   const lockIso = new Date(now.getTime() + LOCK_MS).toISOString();
   const get = (k) => db.prepare('SELECT * FROM login_attempts WHERE key = ?').get(k);
-  const put = (k, count, first, locked) =>
+  const put = (k, count, first, locked, lockCount = 0) =>
     db
       .prepare(
-        `INSERT INTO login_attempts (key, failed_count, first_failed_at, locked_until) VALUES (?, ?, ?, ?)
+        `INSERT INTO login_attempts (key, failed_count, first_failed_at, locked_until, lock_count) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(key) DO UPDATE SET failed_count = excluded.failed_count,
-           first_failed_at = excluded.first_failed_at, locked_until = excluded.locked_until`,
+           first_failed_at = excluded.first_failed_at, locked_until = excluded.locked_until,
+           lock_count = excluded.lock_count`,
       )
-      .run(k, count, first, locked);
+      .run(k, count, first, locked, lockCount);
 
   const l = get(loginKey);
   const lExpired = l?.locked_until && l.locked_until <= iso;
   const lCount = (l && !lExpired ? l.failed_count : 0) + 1;
-  put(loginKey, lCount, l && !lExpired ? l.first_failed_at : iso, lCount >= LOGIN_MAX_FAILS ? lockIso : null);
+  let lockCount = l?.lock_count ?? 0;
+  let loginLock = null;
+  if (lCount >= LOGIN_MAX_FAILS) {
+    lockCount += 1;
+    loginLock = new Date(now.getTime() + Math.min(LOCK_MS * 2 ** (lockCount - 1), LOCK_MAX_MS)).toISOString();
+  }
+  put(loginKey, lCount, l && !lExpired ? l.first_failed_at : iso, loginLock, lockCount);
 
   const p = get(ipKey);
   const windowStart = new Date(now.getTime() - LOCK_MS).toISOString();
@@ -130,12 +138,19 @@ export function clearFailures(db, key) {
   db.prepare('DELETE FROM login_attempts WHERE key = ?').run(key);
 }
 
+export function clearLoginFailures(db, login) {
+  clearFailures(db, `login:${String(login).trim().toLowerCase().slice(0, 64)}`);
+}
+
 export function purgeExpired(db, now) {
   const iso = now.toISOString();
   const windowStart = new Date(now.getTime() - LOCK_MS).toISOString();
+  const dayAgo = new Date(now.getTime() - 24 * 3600_000).toISOString();
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(iso);
   db.prepare(
     `DELETE FROM login_attempts
-     WHERE (locked_until IS NULL OR locked_until < ?) AND (first_failed_at IS NULL OR first_failed_at < ?)`,
-  ).run(iso, windowStart);
+     WHERE ((locked_until IS NULL OR locked_until < ?) AND (first_failed_at IS NULL OR first_failed_at < ?)
+            AND (key NOT LIKE 'login:%' OR lock_count = 0))
+        OR (key LIKE 'login:%' AND locked_until < ?)`,
+  ).run(iso, windowStart, dayAgo);
 }
