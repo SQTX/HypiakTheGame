@@ -41,3 +41,30 @@ export async function startTestApp({ now = new Date('2026-12-01T12:00:00Z'), mus
 
   return { base, db, clock, music, close, login, createUser };
 }
+
+const LEAK_KEYS = new Set(['authorId', 'author_id', 'author', 'total', 'threes', 'ones', 'points', 'submitters', 'userId', 'user_id']);
+
+// Przechodzi po JSON-ie odpowiedzi i zgłasza błąd, gdy trafi na klucz zdradzający tożsamość lub punkty.
+// Wyjątki: top-level `user` (własny profil z /api/state), `myPoints`, `progress.total` (własny licznik postępu).
+// `allowLogin` — login własny; `otherLogins` — loginy innych graczy, które nie mogą pojawić się nigdzie w treści.
+export function assertNoLeaks(body, { allowLogin = null, otherLogins = [] } = {}) {
+  const walk = (value, path) => {
+    if (Array.isArray(value)) return value.forEach((v, i) => walk(v, `${path}[${i}]`));
+    if (value && typeof value === 'object') {
+      for (const [key, v] of Object.entries(value)) {
+        const here = path ? `${path}.${key}` : key;
+        if (path === '' && key === 'user') {
+          if (allowLogin !== null && v?.login !== allowLogin) throw new Error(`leak: foreign user object at ${here}`);
+          continue;
+        }
+        if (LEAK_KEYS.has(key) && here !== 'progress.total') throw new Error(`leak: forbidden key "${here}"`);
+        walk(v, here);
+      }
+    }
+  };
+  walk(body, '');
+  const text = JSON.stringify(body);
+  for (const l of otherLogins) {
+    if (text.includes(l)) throw new Error(`leak: other login "${l}" present`);
+  }
+}
