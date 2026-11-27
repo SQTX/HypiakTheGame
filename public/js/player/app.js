@@ -14,6 +14,7 @@ import { PHASE_LABELS, countdown, errorView, formatDate, formatRemaining, h, loa
 import * as categories from './phase-categories.js';
 import * as categoryVote from './phase-category-vote.js';
 import * as ranking from './phase-ranking.js';
+import { clearRankingDrafts } from './phase-ranking.js';
 import * as songs from './phase-songs.js';
 import * as waiting from './phase-waiting.js';
 
@@ -155,6 +156,7 @@ async function logout(event) {
   } catch {
     // i tak przechodzimy do logowania — sesja po stronie serwera wygaśnie sama
   }
+  clearRankingDrafts();
   location.replace('/login.html');
 }
 

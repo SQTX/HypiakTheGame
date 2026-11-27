@@ -103,9 +103,11 @@ function renderList(container, ctx, categories, reload) {
     location.hash = next ? `#kategoria/${next.cat.id}` : '';
     if (!next) toast('Wszystkie rankingi zapisane!');
   };
-  const userId = ctx.state?.user?.id ?? 'anon';
+  const userId = ctx.state?.user?.id;
   for (const cat of categories) {
-    sections.push(createSection(cat, ctx, { onChange: updateSummary, onGone: reload, onNext: goNext, draftKey: `hypiak:ranking-draft:${userId}:${cat.id}` }));
+    // bez znanego gracza nie zapisujemy szkicu wcale
+    const draftKey = userId ? `${DRAFT_PREFIX}${userId}:${cat.id}` : null;
+    sections.push(createSection(cat, ctx, { onChange: updateSummary, onGone: reload, onNext: goNext, draftKey }));
   }
   updateSummary();
 
@@ -255,8 +257,20 @@ function renderList(container, ctx, categories, reload) {
 
 // Szkic niezapisanej kolejności trzymany w przeglądarce (localStorage) — wraca po ponownym wejściu,
 // ale nie liczy się jako głos, dopóki gracz nie kliknie „Zapisz”.
+const DRAFT_PREFIX = 'hypiak:ranking-draft:';
+
+/** Usuwa wszystkie szkice rankingów z tej przeglądarki (wywoływane przy wylogowaniu). */
+export function clearRankingDrafts() {
+  try {
+    for (const key of Object.keys(localStorage)) if (key.startsWith(DRAFT_PREFIX)) localStorage.removeItem(key);
+  } catch {
+    // brak dostępu do localStorage — nic do sprzątania
+  }
+}
+
 const draft = {
   read(key, ids) {
+    if (!key) return null;
     try {
       const v = JSON.parse(localStorage.getItem(key) ?? 'null');
       const ok = Array.isArray(v) && v.length === ids.length && new Set(v).size === v.length && v.every((id) => ids.includes(id));
@@ -266,6 +280,7 @@ const draft = {
     }
   },
   write(key, order) {
+    if (!key) return;
     try {
       localStorage.setItem(key, JSON.stringify(order));
     } catch {
@@ -273,6 +288,7 @@ const draft = {
     }
   },
   clear(key) {
+    if (!key) return;
     try {
       localStorage.removeItem(key);
     } catch {
