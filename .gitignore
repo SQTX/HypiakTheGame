@@ -6,4 +6,5 @@ logs/
 .claude/settings.local.json
 data/
 seed-accounts.txt
+*.accounts.txt
 backups/
