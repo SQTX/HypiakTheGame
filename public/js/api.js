@@ -1,5 +1,5 @@
 // Cienka warstwa nad fetch dla JSON API gry.
-// api(method, path, body?) → Promise<dane | null (204)>; błąd → ApiError { status, code, body }.
+// api(method, path, body?, { signal }?) → Promise<dane | null (204)>; błąd → ApiError { status, code, body }.
 // 401 poza stroną logowania przekierowuje na /login.html (z ?next= wskazującym bieżącą stronę).
 
 import { safeNext } from './safe-next.js';
@@ -25,8 +25,8 @@ export function redirectToLogin() {
   location.replace(LOGIN_PAGE + query);
 }
 
-export async function api(method, path, body) {
-  const init = { method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
+export async function api(method, path, body, { signal } = {}) {
+  const init = { signal, method, credentials: 'same-origin', headers: { Accept: 'application/json' } };
   if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
@@ -35,7 +35,8 @@ export async function api(method, path, body) {
   let res;
   try {
     res = await fetch(path, init);
-  } catch {
+  } catch (e) {
+    if (e?.name === 'AbortError') throw e;
     throw new ApiError(0, 'network');
   }
 

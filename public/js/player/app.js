@@ -31,9 +31,9 @@ const root = document.getElementById('app');
 let current = null; // { state, controller, loadedAt }
 let pending = null;
 
-async function phaseApi(method, path, body) {
+async function phaseApi(method, path, body, opts) {
   try {
-    return await api(method, path, body);
+    return await api(method, path, body, opts);
   } catch (err) {
     if (err.code === 'wrong_phase') {
       err.handled = true;

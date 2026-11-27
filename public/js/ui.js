@@ -191,3 +191,14 @@ export function errorView(err, onRetry) {
     children: onRetry && h('button', { type: 'button', class: 'btn btn--primary', onclick: onRetry }, 'Spróbuj ponownie'),
   });
 }
+
+/** Okładka utworu: <img> tylko dla adresów https://, w przeciwnym razie neutralny kwadrat. */
+export function trackCover(track) {
+  const url = typeof track?.coverUrl === 'string' && track.coverUrl.startsWith('https://') ? track.coverUrl : null;
+  return url
+    ? h('img', { class: 'cover', src: url, alt: '', width: 48, height: 48, loading: 'lazy', referrerpolicy: 'no-referrer' })
+    : h('span', { class: 'cover cover--empty', 'aria-hidden': 'true' }, '♪');
+}
+
+/** „Artysta, Artysta · 2019” (rok pomijany, gdy brak). */
+export const trackMeta = (track) => [Array.isArray(track.artists) ? track.artists.join(', ') : track.artists, track.year].filter(Boolean).join(' · ');

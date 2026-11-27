@@ -473,3 +473,82 @@ fieldset { margin: 0; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+/* ---------- piosenki i rankingi (fazy 3–4) ---------- */
+.song-card { display: flex; flex-direction: column; gap: var(--space-3); }
+.song-card__body { display: flex; flex-direction: column; gap: var(--space-3); }
+
+.cover {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--surface-2);
+}
+.cover--empty { display: grid; place-items: center; color: var(--muted); font-size: 1.25rem; }
+
+.track-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.track-row__text { display: flex; flex-direction: column; min-width: 0; flex: 1; text-align: left; }
+.track-row__title { font-weight: 600; overflow-wrap: anywhere; }
+
+.result-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.result-list--busy { opacity: 0.55; pointer-events: none; }
+.result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.result:hover { border-color: var(--accent); }
+
+.rank-section { padding: 0; }
+.rank-section > :not(summary) { margin: 0 var(--space-4) var(--space-4); }
+.rank-section__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+}
+.rank-section__name { flex: 1; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+
+.rank-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.rank-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.rank-row--ghost { opacity: 0.4; }
+.rank-row__pos { width: 2ch; flex: none; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.rank-row__pts { flex: none; }
+.rank-row__moves { display: flex; flex-direction: column; flex: none; }
+.drag, .move {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.drag { width: 36px; min-height: var(--tap); font-size: 1.25rem; touch-action: none; cursor: grab; }
+.move { width: 32px; height: 22px; font-size: 0.7rem; }
+.move:disabled { opacity: 0.3; cursor: default; }
+@media (max-width: 420px) {
+  .rank-row .cover { display: none; }
+}
