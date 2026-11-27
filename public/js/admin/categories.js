@@ -15,6 +15,7 @@ const CONFIRM_ERRORS = {
   bad_tie: 'Nieprawidłowy wybór w remisie. Odśwież zakładkę i spróbuj ponownie.',
   bad_extra: 'Nieprawidłowa kategoria dodatkowa. Odśwież zakładkę i spróbuj ponownie.',
   bad_date: 'Termin zgłaszania piosenek jest nieprawidłowy.',
+  schedule_order: 'Termin musi być po końcu głosowania na kategorie i przed końcem głosowania na piosenki — popraw datę lub harmonogram w zakładce Gra.',
   needs_new_deadline: 'Podaj termin zgłaszania piosenek odległy o co najmniej godzinę od teraz.',
   bad_body: 'Nieprawidłowe dane.',
   wrong_phase: 'Gra nie jest już w fazie wyboru kategorii.',
@@ -28,6 +29,7 @@ export async function mount(container, ctx) {
   let game = null;
   let editingId = null;
   let sort = { key: 'total', dir: -1 };
+  let deadlineValue = null; // wartość pola terminu; null = jeszcze nie ustawiona z harmonogramu
   const extras = new Set();
   const tieChoice = new Map(); // authorId → categoryId
 
@@ -43,6 +45,7 @@ export async function mount(container, ctx) {
     const activeIds = new Set(categories.filter((c) => c.status === 'active').map((c) => c.id));
     for (const id of [...extras]) if (!activeIds.has(id)) extras.delete(id);
     for (const [author, id] of tieChoice) if (!activeIds.has(id)) tieChoice.delete(author);
+    if (deadlineValue === null) deadlineValue = toLocalInput(game.schedule?.songs_submit);
     renderSelect();
     renderList();
   }
@@ -130,6 +133,12 @@ export async function mount(container, ctx) {
   // ---------- wybór kategorii (faza 2) ----------
 
   function renderSelect() {
+    const focusKey = document.activeElement?.dataset?.key;
+    draw();
+    if (focusKey) selectBox.querySelector(`[data-key="${focusKey}"]`)?.focus();
+  }
+
+  function draw() {
     if (game?.phase !== 'categories_select') {
       selectBox.replaceChildren();
       return;
@@ -141,7 +150,8 @@ export async function mount(container, ctx) {
     const autos = active.filter((c) => c.qualification === 'auto').length;
     const resolved = [...authors.keys()].filter((a) => tieChoice.has(a)).length;
     const unresolved = authors.size - resolved;
-    const total = autos + resolved + extras.size;
+    const winnerIds = new Set(tieChoice.values());
+    const total = autos + resolved + [...extras].filter((id) => !winnerIds.has(id)).length;
 
     const sorted = [...active].sort((a, b) => {
       const va = sort.key === 'name' ? a.name.toLowerCase() : a[sort.key] ?? 0;
@@ -156,31 +166,42 @@ export async function mount(container, ctx) {
         h('button', { type: 'button', class: 'th-btn', onclick: () => { sort = { key, dir: sort.key === key ? -sort.dir : key === 'name' ? 1 : -1 }; renderSelect(); } }, label, sort.key === key ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''),
       );
 
-    const decision = (c) => {
-      if (c.qualification === 'auto') return h('span', { class: 'badge badge--ok' }, 'przechodzi');
-      if (c.qualification === 'tie') {
-        return h(
-          'label',
-          { class: 'check' },
-          h('input', {
-            type: 'radio',
-            name: `tie-${c.author.id}`,
-            checked: tieChoice.get(c.author.id) === c.id,
-            onchange: () => { tieChoice.set(c.author.id, c.id); renderSelect(); },
-          }),
-          `Wybierz (remis: ${c.author.displayName})`,
-        );
-      }
-      return h(
+    const extraBox = (c, disabled) =>
+      h(
         'label',
         { class: 'check' },
         h('input', {
           type: 'checkbox',
+          dataset: { key: `extra-${c.id}` },
           checked: extras.has(c.id),
+          disabled,
           onchange: (event) => { event.target.checked ? extras.add(c.id) : extras.delete(c.id); renderSelect(); },
         }),
         'Dodaj jako dodatkową',
       );
+    const decision = (c) => {
+      if (c.qualification === 'auto') return h('span', { class: 'badge badge--ok' }, 'przechodzi');
+      if (c.qualification === 'tie') {
+        const isWinner = tieChoice.get(c.author.id) === c.id;
+        return h(
+          'div',
+          { class: 'stack', style: { gap: '0' } },
+          h(
+            'label',
+            { class: 'check' },
+            h('input', {
+              type: 'radio',
+              name: `tie-${c.author.id}`,
+              dataset: { key: `tie-${c.id}` },
+              checked: isWinner,
+              onchange: () => { tieChoice.set(c.author.id, c.id); extras.delete(c.id); renderSelect(); },
+            }),
+            `Wybierz (remis: ${c.author.displayName})`,
+          ),
+          extraBox(c, isWinner),
+        );
+      }
+      return extraBox(c, false);
     };
 
     const rows = sorted.map((c) =>
@@ -196,7 +217,7 @@ export async function mount(container, ctx) {
       ),
     );
 
-    const deadline = h('input', { class: 'input', type: 'datetime-local', id: 'songs-deadline', value: toLocalInput(game.schedule?.songs_submit) });
+    const deadline = h('input', { class: 'input', type: 'datetime-local', id: 'songs-deadline', value: deadlineValue, dataset: { key: 'deadline' }, oninput: (event) => { deadlineValue = event.target.value; } });
     const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
     const submit = h('button', { type: 'submit', class: 'btn btn--primary', disabled: unresolved > 0 }, 'Zatwierdź i uruchom fazę 3');
 
@@ -216,7 +237,8 @@ export async function mount(container, ctx) {
             }
             if (!confirm(`Zatwierdzić wybór i uruchomić fazę 3?\n\nDo gry przejdzie ${total} ${plural(total)}. Tego kroku nie da się cofnąć z poziomu panelu.`)) return;
             submit.disabled = true;
-            const body = { extraIds: [...extras], tieWinners: [...tieChoice.values()] };
+            const winners = [...tieChoice.values()];
+            const body = { extraIds: [...extras].filter((id) => !winners.includes(id)), tieWinners: winners };
             if (iso) body.songsSubmitEndsAt = iso;
             try {
               await ctx.api('POST', '/api/admin/categories/confirm', body);

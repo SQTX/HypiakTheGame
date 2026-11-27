@@ -6,7 +6,7 @@ const ERRORS = {
   bad_login: 'Login: 2–32 znaków — małe litery, cyfry, kropka, myślnik lub podkreślnik.',
   bad_pin: 'PIN musi mieć dokładnie 4 cyfry.',
   login_taken: 'Taki login już istnieje.',
-  bad_name: 'Nieprawidłowa nazwa wyświetlana.',
+  bad_name: 'Nazwa musi mieć 1–40 znaków.',
   bad_body: 'Nieprawidłowe dane.',
   self: 'Nie możesz odebrać uprawnień admina ani dezaktywować własnego konta.',
   not_found: 'Nie znaleziono takiego gracza.',
@@ -132,7 +132,7 @@ export async function mount(container, ctx) {
 
   function addForm() {
     const login = h('input', { class: 'input', id: 'nu-login', autocomplete: 'off', autocapitalize: 'none', required: true, maxlength: 32 });
-    const name = h('input', { class: 'input', id: 'nu-name', autocomplete: 'off', maxlength: 80, placeholder: 'domyślnie jak login' });
+    const name = h('input', { class: 'input', id: 'nu-name', autocomplete: 'off', maxlength: 40, placeholder: 'domyślnie jak login' });
     const pin = h('input', { class: 'input', id: 'nu-pin', inputmode: 'numeric', maxlength: 4, autocomplete: 'off', placeholder: 'losowy' });
     const admin = h('input', { type: 'checkbox', id: 'nu-admin' });
     const error = h('p', { class: 'form-error', role: 'alert', hidden: true });

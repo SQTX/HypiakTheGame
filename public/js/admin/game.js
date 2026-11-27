@@ -50,6 +50,7 @@ export async function mount(container, ctx) {
     return;
   }
 
+  game.schedule ??= {};
   const phaseLine = h('strong', null, PHASE_LABELS[game.phase] ?? game.phase);
 
   // --- harmonogram ---
@@ -73,11 +74,16 @@ export async function mount(container, ctx) {
             scheduleError.hidden = false;
             return;
           }
-          body[key] = iso;
+          if (input.value !== toLocalInput(game.schedule?.[key])) body[key] = iso;
+        }
+        if (!Object.keys(body).length) {
+          toast('Brak zmian do zapisania.', { type: 'info' });
+          return;
         }
         saveSchedule.disabled = true;
         try {
           await ctx.api('PUT', '/api/admin/game/schedule', body);
+          for (const [key, iso] of Object.entries(body)) game.schedule[key] = iso;
           toast('Harmonogram zapisany.');
         } catch (err) {
           if (ctx.signal.aborted || err.handled) return;
