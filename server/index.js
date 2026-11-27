@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { createApp } from './app.js';
+import { advanceIfDue } from './game/phases.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -11,7 +12,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const music = null; // TODO (Task 5): createMusicProvider()
   const app = createApp({ db, music });
 
-  // TODO (Task 3): setInterval(() => advanceIfDue(db, new Date()), 60_000).unref();
+  advanceIfDue(db, new Date());
+  setInterval(() => advanceIfDue(db, new Date()), 60_000).unref();
 
   const server = app.listen(PORT, HOST, () => {
     console.log(`[hypiak] serwer działa: http://${HOST}:${PORT} (${process.env.NODE_ENV || 'development'})`);

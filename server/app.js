@@ -33,8 +33,10 @@ export function createApp({ db, music, clock = { now: () => new Date() } }) {
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
-    const status = err.status ?? 500;
-    const code = err.status && typeof err.code === 'string' ? err.code : status === 400 ? 'bad_request' : 'internal_error';
+    const status = Number.isInteger(err.status) ? err.status : 500;
+    const code = status < 400 || status >= 500
+      ? 'internal_error'
+      : typeof err.code === 'string' ? err.code : status === 413 ? 'payload_too_large' : 'bad_request';
     if (status >= 500) console.error('[hypiak]', err);
     res.status(status).json({ error: code });
   });
