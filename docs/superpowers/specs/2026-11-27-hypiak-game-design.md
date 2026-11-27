@@ -63,12 +63,16 @@ Twórcy wybrali **W1**.
 
 | # | Faza | Co robi gracz | Koniec fazy |
 |---|---|---|---|
-| 1 | Zgłaszanie kategorii | Zgłasza do 3 kategorii (D4) | termin |
+| 1 | Zgłaszanie kategorii | Zgłasza do N kategorii (D4; N = `categoriesPerPlayer`, domyślnie 3) | termin |
 | 2 | Głosowanie na kategorie | Ocenia każdą cudzą kategorię: 0 / 1 / 3 (D5, P1=A) | termin → stan „wybór adminów” |
 | 2a | Wybór adminów (stan przejściowy) | Widzi „trwa wybór kategorii” | admin zatwierdza listę |
-| 3 | Zgłaszanie piosenek | Do każdej zakwalifikowanej kategorii wybiera 1 piosenkę (D6) | termin |
+| 3 | Zgłaszanie piosenek | Do każdej zakwalifikowanej kategorii wybiera N różnych piosenek (D6; N = `songsPerCategory`, domyślnie 1) | termin |
 | 4 | Głosowanie na piosenki | W każdej kategorii układa ranking piosenek przeciąganiem | termin |
 | 5 | Zamknięte | Widzi tylko „faza zakończona” + timer do daty ogłoszenia (D11, S10) | — |
+
+**Zasady gry (D4, D6):** limity są konfigurowalne — admin ustawia je w panelu „Start gry” przed startem gry
+(faza `setup`): kategorii na gracza `categoriesPerPlayer` (1–10, domyślnie 3) i piosenek na kategorię
+`songsPerCategory` (1–5, domyślnie 1). Po starcie są zablokowane; nie można też zejść poniżej danych już zapisanych w bazie.
 
 **Harmonogram (D14):** admin na starcie gry wpisuje terminy końca wszystkich faz (podpowiedź: każda kolejna +7 dni)
 plus datę ogłoszenia wyników; każdy termin można później zmienić (kolejność dat jest walidowana).
@@ -91,7 +95,7 @@ lub jest za blisko, panel wymaga podania nowego (i ewentualnie przesunięcia kol
 **B2** — kto nie zrobi czegoś w fazie (nie zgłosi, nie zagłosuje), nie jest blokowany — po prostu nie ma wkładu. Admin widzi w panelu, kto czego jeszcze nie zrobił.
 
 ### Faza 1 — kategorie
-- Do 3 kategorii na gracza (nazwa, maks. ~80 znaków; **B3** opcjonalny krótki opis, maks. ~200 znaków).
+- Do `categoriesPerPlayer` kategorii na gracza (domyślnie 3; nazwa, maks. ~80 znaków; **B3** opcjonalny krótki opis, maks. ~200 znaków).
 - Gracz widzi tylko swoje zgłoszenia.
 - Admin może edytować / usuwać kategorie (moderacja, np. duplikaty).
 
@@ -106,7 +110,7 @@ lub jest za blisko, panel wymaga podania nowego (i ewentualnie przesunięcia kol
 - Admin w stanie 2a widzi tabelę: kategoria, autor, suma, liczba „3”/„1”, status (auto / remis / do wyboru), zaznacza dodatkowe i zatwierdza.
 
 ### Faza 3 — piosenki
-- Dla każdej zakwalifikowanej kategorii gracz wyszukuje piosenkę (Spotify) i wybiera jedną (D6).
+- Dla każdej zakwalifikowanej kategorii gracz wyszukuje piosenki (Spotify) i wybiera `songsPerCategory` różnych (D6, domyślnie 1); każdą może zmienić lub usunąć do końca fazy.
 - Dozwolone jest zgłoszenie piosenki do kategorii pochodzącej od siebie.
 - **B5** — ta sama piosenka może być w kilku kategoriach (różne konteksty), także od tego samego gracza.
 - Ta sama piosenka zgłoszona w jednej kategorii przez kilku graczy (porównanie po Spotify ID) — dozwolone; w głosowaniu występuje **raz**, a jej punkty dzielone są po równo między zgłaszających (D7, S8), z ułamkami (S7).
@@ -114,7 +118,7 @@ lub jest za blisko, panel wymaga podania nowego (i ewentualnie przesunięcia kol
 
 ### Faza 4 — głosowanie na piosenki
 - Dla każdej kategorii gracz dostaje listę piosenek bez autorów, bez własnej piosenki (S4).
-  Jeśli jego piosenka jest „wspólna” (D7), też jest wyłączona.
+  Jeśli jego piosenka jest „wspólna” (D7), też jest wyłączona. Przy N > 1 wyłączone są wszystkie jego piosenki z tej kategorii.
 - Układa ranking przeciąganiem (dotyk na telefonie) i zapisuje. Kategorie można zapisywać osobno.
 - **B7** — dopóki gracz nie zapisze rankingu w danej kategorii, jego głos w niej się nie liczy.
   Kolejność początkowa listy losowa (stała dla danego gracza), żeby nie faworyzować pozycji.
@@ -142,6 +146,10 @@ lub jest za blisko, panel wymaga podania nowego (i ewentualnie przesunięcia kol
 - Każdy endpoint gracza sprawdza fazę i zwraca tylko dane dozwolone w tej fazie. Punkty i wyniki
   są liczone i zwracane wyłącznie przez endpointy admina (anty-cel nr 1).
 - **D15** — gra działa po HTTP na samym adresie IP VPS (bez domeny, bez szyfrowania). Świadoma decyzja twórców: luźna gra, ryzyko akceptowane. Ciasteczko sesji bez flagi `Secure`. Jeśli kiedyś pojawi się domena — certbot jest już w skrypcie VPS.
+- **D16 — reset gry:** tylko admin, po wpisaniu `RESET`. Kasuje dane rozgrywki (kategorie, głosy, piosenki, rankingi,
+  harmonogram, historię faz) i wraca do fazy `setup`; konta, PIN-y, sesje i zasady gry zostają. Przed kasowaniem serwer
+  robi kopię bazy `backups/hypiak-przed-resetem-RRRR-MM-DD-GGmmss-<losowe>.db` (plik 0600, katalog 0700, nigdy nie
+  nadpisuje istniejącej, zostaje 10 najnowszych). Do `setup` wraca się wyłącznie resetem (ręczna zmiana fazy na `setup` jest blokowana).
 - Pierwsze konto admina zakładane komendą na serwerze: `npm run create-admin -- <login>` (wypisuje PIN).
 
 ## 6. Spotify (D3)
@@ -164,9 +172,10 @@ phase_schedule   phase PK, ends_at                      (D14 — terminy wszystk
 categories       id, author_id, name, description, status[submitted|auto|tie|extra|rejected], created_at
 category_votes   voter_id, category_id, points ∈ {0,1,3}           PK(voter_id, category_id)
 tracks           spotify_id PK, title, artists, album, year, cover_url
-submissions      id, category_id, user_id, spotify_id              UNIQUE(category_id, user_id)
+submissions      id, category_id, user_id, spotify_id, slot        UNIQUE(category_id, user_id, slot), UNIQUE(category_id, user_id, spotify_id)
 song_rankings    voter_id, category_id, ranking (JSON: lista spotify_id), saved_at   PK(voter_id, category_id)
 phase_log        id, from_phase, to_phase, by_user_id|NULL(auto), at
+settings         key PK, value                      (D4/D6 — categoriesPerPlayer, songsPerCategory)
 ```
 
 Fazy w kodzie: `categories_submit`, `categories_vote`, `categories_select`, `songs_submit`, `songs_vote`, `closed`.
@@ -181,14 +190,15 @@ Telefon najpierw (S11), działa też na komputerze.
 **Gracz**
 1. Logowanie — login + PIN (klawiatura numeryczna).
 2. Strona główna — nazwa fazy, czas do końca, co gracz już zrobił; prowadzi do ekranu fazy.
-3. Faza 1 — 3 pola kategorii, zapis/edycja.
+3. Faza 1 — N pól kategorii (`categoriesPerPlayer`), zapis/edycja.
 4. Faza 2 — lista kategorii, przy każdej przełącznik 0 / 1 / 3, licznik ocenionych.
 5. Stan 2a — „Admini wybierają kategorie”.
-6. Faza 3 — lista kategorii; przy każdej wyszukiwarka → wyniki z okładką → wybór; widać wybraną piosenkę.
+6. Faza 3 — lista kategorii; w każdej N miejsc na piosenki: wyszukiwarka → wyniki z okładką → wybór; widać wybrane, „Zmień” / „Usuń”.
 7. Faza 4 — lista kategorii (oznaczenie: zapisano / nie); w kategorii lista z uchwytami do przeciągania, podgląd punktów przy pozycjach, przycisk „Zapisz ranking”.
 8. Faza 5 — komunikat + duży timer.
 
 **Admin** (oddzielna sekcja `/admin`, osobny link po zalogowaniu)
+0. Start gry — lista kontrolna przed startem: zasady (D4/D6), gracze, harmonogram, „Rozpocznij grę”.
 1. Gracze — lista, dodaj (login, nazwa, PIN losowy lub ręczny), zmień PIN, nadaj/odbierz admina, usuń.
 2. Gra — aktualna faza, terminy, przełącz fazę, przesuń termin, data ogłoszenia (timer).
 3. Postęp — tabela: gracz × faza (co zrobił).
