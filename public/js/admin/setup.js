@@ -17,6 +17,7 @@ const RULES = [
 const SETTINGS_ERRORS = {
   bad_settings: 'Podaj liczby całkowite z dozwolonego zakresu.',
   settings_locked: 'Gra już trwa — zasad nie można już zmienić.',
+  settings_conflict: 'Nie można zmniejszyć limitu — w grze są już dane ponad nowy limit. Zresetuj grę albo zostaw wyższy limit.',
 };
 
 const START_ERRORS = {

@@ -173,3 +173,77 @@ test('openDb migrates an old submissions table (no slot) keeping all rows, idemp
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('settings: refuses lowering limits below existing data (409 settings_conflict)', async () => {
+  const db = openDb(':memory:');
+  const user = (login) => Number(db.prepare("INSERT INTO users (login, pin, display_name, created_at) VALUES (?, '1111', ?, 'now')").run(login, login).lastInsertRowid);
+  const a = user('a');
+  const b = user('b');
+  const cat = (author, status = 'active') => Number(db.prepare("INSERT INTO categories (author_id, name, status, qualified, created_at) VALUES (?, 'k', ?, 'auto', 'now')").run(author, status).lastInsertRowid);
+  setSettings(db, { categoriesPerPlayer: 5, songsPerCategory: 3 });
+  const c1 = cat(a);
+  cat(a);
+  cat(a);
+  cat(a, 'rejected'); // odrzucone się nie liczą
+  cat(b);
+  db.prepare("INSERT INTO tracks (spotify_id, title, artists) VALUES ('mock-001', 'T', 'A'), ('mock-002', 'T', 'A')").run();
+  db.prepare("INSERT INTO submissions (category_id, user_id, spotify_id, created_at, slot) VALUES (?, ?, 'mock-001', 'now', 0), (?, ?, 'mock-002', 'now', 2)").run(c1, b, c1, b);
+  const conflict = (partial) => assert.throws(() => setSettings(db, partial), (e) => e.status === 409 && e.code === 'settings_conflict', JSON.stringify(partial));
+  conflict({ categoriesPerPlayer: 2 });
+  conflict({ songsPerCategory: 2 });
+  conflict({ songsPerCategory: 1, categoriesPerPlayer: 3 }); // jedna zła wartość blokuje całość
+  assert.deepEqual(getSettings(db), { categoriesPerPlayer: 5, songsPerCategory: 3 });
+  assert.deepEqual(setSettings(db, { categoriesPerPlayer: 3, songsPerCategory: 3 }), { categoriesPerPlayer: 3, songsPerCategory: 3 });
+  assert.deepEqual(setSettings(db, { categoriesPerPlayer: 10, songsPerCategory: 5 }), { categoriesPerPlayer: 10, songsPerCategory: 5 }); // podnoszenie zawsze ok
+  db.prepare('DELETE FROM submissions WHERE slot = 2').run();
+  assert.deepEqual(setSettings(db, { songsPerCategory: 1 }).songsPerCategory, 1);
+  db.close();
+});
+
+test('admin: switching the phase back to setup is refused (400 use_reset); API maps settings_conflict', async () => {
+  const { app, call, bobCk } = await setup();
+  try {
+    setPhase(app.db, 'categories_submit');
+    let r = await call('POST', '/api/admin/game/phase', { phase: 'setup' });
+    assert.deepEqual(r, { status: 400, body: { error: 'use_reset' } });
+    assert.equal(app.db.prepare('SELECT phase FROM game').get().phase, 'categories_submit');
+    app.db.prepare("UPDATE game SET phase = 'setup'").run();
+    r = await call('POST', '/api/admin/game/phase', { phase: 'setup' });
+    assert.deepEqual(r, { status: 400, body: { error: 'use_reset' } });
+    // settings_conflict przez API
+    const bob = app.db.prepare("SELECT id FROM users WHERE login = 'bobby'").get().id;
+    for (let i = 0; i < 3; i++) app.db.prepare("INSERT INTO categories (author_id, name, created_at) VALUES (?, 'k', 'now')").run(bob);
+    r = await call('PUT', '/api/admin/settings', { categoriesPerPlayer: 2 });
+    assert.deepEqual(r, { status: 409, body: { error: 'settings_conflict' } });
+    assert.equal((await call('PUT', '/api/admin/settings', { categoriesPerPlayer: 2 }, bobCk)).status, 403);
+  } finally {
+    await app.close();
+  }
+});
+
+test('stale submissions with slot >= songsPerCategory never show up or score', async () => {
+  const { app, call, bobCk } = await setup();
+  try {
+    const { songsForCategory } = await import('../server/game/songs.js');
+    const { adminSongs, computeResults, rankingRows } = await import('../server/game/results.js');
+    const ids = Object.fromEntries(app.db.prepare('SELECT login, id FROM users').all().map((u) => [u.login, u.id]));
+    const c = Number(app.db.prepare("INSERT INTO categories (author_id, name, qualified, created_at) VALUES (?, 'K', 'auto', 'now')").run(ids.boss).lastInsertRowid);
+    app.db.prepare("INSERT INTO tracks (spotify_id, title, artists) VALUES ('mock-001', 'T1', 'A'), ('mock-002', 'T2', 'A')").run();
+    // N = 1 (domyślnie); slot 1 to pozostałość po wyższym limicie
+    app.db.prepare("INSERT INTO submissions (category_id, user_id, spotify_id, created_at, slot) VALUES (?, ?, 'mock-001', 'now', 0), (?, ?, 'mock-002', 'now', 1)").run(c, ids.boss, c, ids.boss);
+    assert.deepEqual(songsForCategory(app.db, c).map((s) => s.spotifyId), ['mock-001']);
+    assert.deepEqual(adminSongs(app.db)[0].songs.map((s) => s.track.spotifyId), ['mock-001']);
+    setPhase(app.db, 'songs_vote');
+    const r = await call('GET', '/api/rankings', undefined, bobCk);
+    assert.deepEqual(r.body.categories[0].songs.map((s) => s.spotifyId), ['mock-001']);
+    // stary ranking z nieaktualną piosenką: ignorowana przy liczeniu
+    app.db.prepare("INSERT INTO song_rankings (voter_id, category_id, ranking, saved_at) VALUES (?, ?, '[\"mock-002\",\"mock-001\"]', 'now')").run(ids.bobby, c);
+    const res = computeResults(app.db);
+    assert.deepEqual(res.categories[0].songs.map((s) => [s.track.spotifyId, s.points]), [['mock-001', 3]]);
+    assert.deepEqual(rankingRows(app.db).map((x) => x.spotifyId), ['mock-001']);
+    const admin = await call('GET', '/api/admin/songs');
+    assert.deepEqual(admin.body.categories[0].songs.map((s) => s.track.spotifyId), ['mock-001']);
+  } finally {
+    await app.close();
+  }
+});

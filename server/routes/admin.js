@@ -117,6 +117,8 @@ adminRouter.post('/game/phase', (req, res) => {
   const { db, clock } = req.app.locals;
   const phase = req.body?.phase;
   if (typeof phase !== 'string' || !PHASES.includes(phase)) throw new HttpError(400, 'bad_phase');
+  // Do „setup” wraca się tylko resetem — inaczej dałoby się zmienić zasady przy istniejących danych.
+  if (phase === 'setup') throw new HttpError(400, 'use_reset');
   const { phase: current, schedule } = getGame(db);
   const songsStart = PHASES.indexOf('songs_submit');
   // Skok z faz przed songs_submit do songs_submit/songs_vote/closed omija kwalifikację — tylko przez potwierdzenie.

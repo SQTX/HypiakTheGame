@@ -21,6 +21,7 @@ const PHASE_ERRORS = {
   use_confirm: 'Fazę 3 (i dalsze) uruchamia się przyciskiem w zakładce Kategorie.',
   deadline_passed: 'Termin tej fazy już minął — najpierw przesuń go w harmonogramie.',
   schedule_missing: 'Brak terminu w harmonogramie dla tej fazy — uzupełnij i zapisz harmonogram.',
+  use_reset: 'Do etapu „przed startem” wraca się tylko przez reset gry (zakładka Gra, na dole).',
 };
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -122,7 +123,9 @@ export async function mount(container, ctx) {
   const select = h(
     'select',
     { class: 'input', id: 'phase-select' },
-    Object.entries(PHASE_LABELS).map(([value, label]) => h('option', { value, selected: value === game.phase }, label)),
+    // „Przed startem” tylko przez reset gry (serwer i tak odrzuca: use_reset).
+    Object.entries(PHASE_LABELS).map(([value, label]) =>
+      h('option', { value, selected: value === game.phase, disabled: value === 'setup' && game.phase !== 'setup' }, label)),
   );
   const phaseError = h('p', { class: 'form-error', role: 'alert', hidden: true });
   const phaseBtn = h('button', { type: 'submit', class: 'btn btn--ghost' }, 'Przełącz fazę');
@@ -175,7 +178,10 @@ export async function mount(container, ctx) {
 // --- strefa niebezpieczna: reset gry ---
 // Dwa kroki: „Zresetuj grę…” odsłania formularz, w którym trzeba wpisać RESET. Serwer najpierw robi kopię bazy.
 const RESET_WORD = 'RESET';
-const RESET_ERRORS = { confirm_required: `Wpisz dokładnie ${RESET_WORD}, aby potwierdzić.` };
+const RESET_ERRORS = {
+  confirm_required: `Wpisz dokładnie ${RESET_WORD}, aby potwierdzić.`,
+  backup_exists: 'Kopia zapasowa o tej nazwie już istnieje — nic nie usunięto. Spróbuj ponownie za chwilę.',
+};
 
 function resetCard(ctx) {
   const input = h('input', { class: 'input', id: 'reset-confirm', autocomplete: 'off', spellcheck: false, placeholder: RESET_WORD });
