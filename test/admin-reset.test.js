@@ -160,3 +160,35 @@ test('reset: retention keeps the 10 newest reset backups, other files untouched'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('reset: a failing prune of old backups does not abort the reset', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'hypiak-reset-'));
+  const { app, admin, call } = await seeded({ backupDir: dir });
+  try {
+    // 11 starych „kopii”; najstarsza jest katalogiem, więc jej usunięcie (rmSync bez recursive) rzuca błąd
+    const old = Array.from({ length: 11 }, (_, i) => `hypiak-przed-resetem-2026-11-${String(i + 10).padStart(2, '0')}-120000-00000${i % 10}.db`);
+    mkdirSync(path.join(dir, old[0]));
+    for (const f of old.slice(1)) writeFileSync(path.join(dir, f), 'x');
+    const errors = [];
+    const orig = console.error;
+    console.error = (...args) => errors.push(args.join(' '));
+    let r;
+    try {
+      r = await call(admin, { confirm: 'RESET' });
+    } finally {
+      console.error = orig;
+    }
+    const body = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(body));
+    assert.match(body.backup, BACKUP_RE);
+    for (const t of GAME) assert.equal(count(app.db, t), 0, t);
+    assert.equal(app.db.prepare('SELECT phase FROM game').get().phase, 'setup');
+    const copy = new DatabaseSync(path.join(dir, body.backup), { readOnly: true });
+    assert.equal(count(copy, 'categories'), 1);
+    copy.close();
+    assert.ok(errors.some((e) => e.includes('kopi')), errors.join('\n'));
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

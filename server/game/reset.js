@@ -42,7 +42,6 @@ async function writeBackup(db, dir, now, suffix) {
     rmSync(dest, { force: true });
     throw err;
   }
-  pruneBackups(dir, name);
   return dest;
 }
 
@@ -64,5 +63,13 @@ export async function resetGame(db, { now = new Date(), backupDir = null, suffix
     for (const t of GAME_TABLES) db.prepare(`DELETE FROM ${t}`).run();
     db.prepare("UPDATE game SET phase = 'setup', updated_at = ? WHERE id = 1").run(now.toISOString());
   });
+  // Sprzątanie starych kopii dopiero po resecie i bez wpływu na wynik: kopia jest zapisana, dane już wyczyszczone.
+  if (backupPath) {
+    try {
+      pruneBackups(backupDir, path.basename(backupPath));
+    } catch (err) {
+      console.error('[hypiak] nie udało się usunąć starych kopii przed resetem:', err);
+    }
+  }
   return backupPath;
 }
