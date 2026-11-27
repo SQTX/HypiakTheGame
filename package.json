@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env --watch-path=server server/index.js",
     "start": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env server/index.js",
+    "create-admin": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env scripts/create-admin.js",
     "test": "node --no-warnings=ExperimentalWarning --test \"test/**/*.test.js\""
   },
   "dependencies": {

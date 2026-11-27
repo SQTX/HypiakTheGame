@@ -22,6 +22,7 @@ export async function startTestApp({ now = new Date('2026-12-01T12:00:00Z') } = 
       body: JSON.stringify({ login: loginName, pin }),
     });
     const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).find((c) => c.startsWith('sid='));
+    if (!cookie) throw new Error(`login failed: ${res.status} ${await res.text()}`);
     return cookie;
   }
 
