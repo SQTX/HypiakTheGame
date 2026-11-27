@@ -1,6 +1,8 @@
 // Seed: czyści bazę i wypełnia ją przykładowymi danymi do wybranej fazy gry (tylko dev).
 // Użycie: npm run seed -- [--phase=<faza>] [--db=<ścieżka>]
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import { createUser } from '../server/auth.js';
 import { inTransaction, openDb } from '../server/db.js';
 import { PHASES, getGame, setPhase, setSchedule } from '../server/game/phases.js';
@@ -28,11 +30,49 @@ if (!PHASES.includes(target)) {
 }
 const level = PHASES.indexOf(target);
 
-const dbPath = args.db ?? process.env.DB_PATH ?? 'data/hypiak.db';
-for (const suffix of ['', '-wal', '-shm']) {
-  if (existsSync(dbPath + suffix)) rmSync(dbPath + suffix);
+if ('db' in args && !args.db) {
+  console.error('Podaj ścieżkę do bazy: --db=<ścieżka>.');
+  process.exit(1);
 }
-const db = openDb(args.db ?? undefined);
+const dbPath = args.db ?? process.env.DB_PATH ?? 'data/hypiak.db';
+
+function isSqliteFile(path) {
+  const buf = Buffer.alloc(16);
+  const fd = openSync(path, 'r');
+  try {
+    return readSync(fd, buf, 0, 16, 0) === 16 && buf.equals(Buffer.from('SQLite format 3\0'));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function hasSeedMarker(path) {
+  try {
+    const old = new DatabaseSync(path, { readOnly: true });
+    try {
+      return !!old.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'seed_marker'").get();
+    } finally {
+      old.close();
+    }
+  } catch {
+    return false;
+  }
+}
+
+if (dbPath !== ':memory:' && existsSync(dbPath)) {
+  if (!isSqliteFile(dbPath)) {
+    console.error(`Plik ${dbPath} nie jest bazą SQLite — nic nie zrobiono.`);
+    process.exit(1);
+  }
+  if (!hasSeedMarker(dbPath) && !('force' in args)) {
+    console.error(`Baza ${dbPath} wygląda na prawdziwe dane gry (brak znacznika seed) — nic nie zrobiono. Jeśli naprawdę chcesz ją wyczyścić, użyj --force.`);
+    process.exit(1);
+  }
+  for (const suffix of ['', '-wal', '-shm']) {
+    if (existsSync(dbPath + suffix)) rmSync(dbPath + suffix);
+  }
+}
+const db = openDb(dbPath);
 const now = new Date();
 const iso = (d) => new Date(d).toISOString();
 
@@ -144,10 +184,12 @@ inTransaction(db, () => {
   }
 
   setPhase(db, target, { now });
+  db.exec('CREATE TABLE seed_marker (created_at TEXT)');
+  db.prepare('INSERT INTO seed_marker (created_at) VALUES (?)').run(now.toISOString());
 });
 
 const table = accounts.map((a) => `${a.login} ${a.pin}`).join('\n');
-writeFileSync('seed-accounts.txt', `${table}\n`);
+writeFileSync(fileURLToPath(new URL('../seed-accounts.txt', import.meta.url)), `${table}\n`);
 console.log('Konta testowe (zapisane też w seed-accounts.txt):');
 console.table(accounts.map((a) => ({ login: a.login, nazwa: a.displayName, PIN: a.pin })));
 console.log(`Faza: ${getGame(db).phase}`);
