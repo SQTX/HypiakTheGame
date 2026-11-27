@@ -1,72 +1,123 @@
 # Hypiak The Game
 
-Gra przeglądarkowa online. Frontend: czysty HTML / CSS / JavaScript (ES modules, bez bundlera).
-Backend: Node.js + Express (statyki, `/health`) + Socket.io (komunikacja w czasie rzeczywistym).
+Gra przeglądarkowa dla grupy znajomych: wspólnie wybieracie kategorie, do każdej zgłaszacie piosenki
+(wyszukiwarka Spotify), głosujecie i na końcu admin odkrywa wyniki. Przebieg ma 5 faz:
 
-## Struktura
+1. **Zgłaszanie kategorii** — każdy proponuje kategorie.
+2. **Głosowanie na kategorie** — wszyscy głosują.
+3. **Wybór kategorii** — admin zatwierdza finalny zestaw.
+4. **Zgłaszanie piosenek** — do każdej wybranej kategorii.
+5. **Głosowanie na piosenki** — ranking, potem wyniki (faza `closed`).
 
-```
-public/            # klient — wszystko co trafia do przeglądarki
-  index.html
-  css/style.css
-  js/main.js       # połączenie z serwerem, HUD
-  js/game.js       # pętla gry (update/render na <canvas>)
-server/index.js    # serwer HTTP + Socket.io
-test/              # testy (node:test)
-deploy/            # konfiguracja VPS: setup, nginx, git hook
-ecosystem.config.cjs  # PM2 (produkcja)
-```
+Stack: Node.js 24, Express 5, `node:sqlite`, czysty HTML/CSS/JS (bez bundlera). Jeden proces Node,
+PM2 + nginx na VPS.
 
 ## Lokalnie
 
-Wymagany Node.js ≥ 22.12 (zalecany 24 — patrz `.nvmrc`).
-
 ```bash
 npm install
-cp .env.example .env
-npm run dev        # http://127.0.0.1:3000, restart po zmianach w server/
+npm run seed -- --phase=categories_submit   # dane testowe; fazy: setup, categories_submit, categories_vote,
+                                            # categories_select, songs_submit, songs_vote, closed
+npm run dev                                 # http://127.0.0.1:3000
 npm test
 ```
 
-Zmiany w `public/` wystarczy odświeżyć w przeglądarce.
+Loginy i PIN-y kont testowych (`admin`, `gracz1`, ...) są w `seed-accounts.txt` (plik poza gitem).
+`.env` jest opcjonalny (`cp .env.example .env`). Seed odmawia nadpisania bazy, która nie powstała z seeda
+(`--force` to wymusza) i nie działa przy `NODE_ENV=production`.
 
 ## VPS (OVH) — pierwsze wdrożenie
 
-Zakładany system: Ubuntu 24.04 LTS (lub Debian 12). Skrypt instaluje: git, Node.js 24, PM2,
-nginx (reverse proxy + WebSocket), ufw, fail2ban, certbot.
+Ubuntu 24.04. Gra działa **tylko po HTTP, na adresie IP serwera** — to świadoma decyzja (bez domeny i TLS).
+Skrypt instaluje: git, Node.js 24, PM2, nginx, ufw, fail2ban, certbot (na później).
 
-1. Wgraj skrypty i uruchom jako root (`DOMAIN` = domena albo IP serwera):
+1. Wgraj skrypty i uruchom jako root (skrypt można odpalić ponownie, jest idempotentny):
 
    ```bash
    scp -r deploy root@IP_SERWERA:/root/hypiak-setup
-   ssh root@IP_SERWERA 'DOMAIN=gra.example.com bash /root/hypiak-setup/setup-vps.sh'
+   ssh root@IP_SERWERA 'bash /root/hypiak-setup/setup-vps.sh'
    ```
 
-2. Dodaj remote i wypchnij kod — hook `post-receive` sam zrobi checkout, `npm ci` i `pm2 reload`:
+   Skrypt tworzy użytkownika `hypiak`, katalog `/var/www/hypiak` z `data/` (baza) i `.env` oraz bare repo.
+
+2. Lokalnie dodaj remote `production` i wypchnij kod (hook `post-receive` robi checkout, `npm ci --omit=dev`
+   i `pm2 reload`):
 
    ```bash
-   git remote add production hypiak@gra.example.com:hypiak.git
+   git remote add production hypiak@IP_SERWERA:hypiak.git
    git push production main
    ```
 
-3. HTTPS (gdy DNS domeny wskazuje na VPS):
+3. Na serwerze utwórz konto admina (wypisze login i PIN):
 
    ```bash
-   ssh root@IP_SERWERA 'certbot --nginx -d gra.example.com'
+   ssh root@IP_SERWERA
+   cd /var/www/hypiak && sudo -u hypiak npm run create-admin -- <login> [nazwa]
    ```
 
-## Kolejne wdrożenia
+4. Gra jest pod `http://IP_SERWERA/`.
+
+### GitHub a serwer
+
+- `git push origin main` — tylko kopia/współpraca na GitHubie (https://github.com/SQTX/HypiakTheGame.git), **nie wdraża**.
+- `git push production main` — wdraża na VPS.
+
+Baza (`data/`) jest poza gitem, więc deploy jej nie rusza.
+
+### Cache
+
+Pliki statyczne mają `Cache-Control: no-cache` (nginx) / `max-age=0` (Express) + ETag: przeglądarka zawsze
+sprawdza, czy plik się zmienił, więc po deployu telefony nie trzymają starego JS/CSS.
+
+## Spotify
+
+Bez kluczy działa wyszukiwarka mock. Żeby włączyć prawdziwą, wpisz w `/var/www/hypiak/.env`:
+
+```
+SPOTIFY_CLIENT_ID=...
+SPOTIFY_CLIENT_SECRET=...
+```
+
+i `sudo -u hypiak pm2 restart hypiak --update-env`. W logach zobaczysz `[hypiak] music provider: spotify`.
+
+## Backup i odtwarzanie
 
 ```bash
-git push production main
+cd /var/www/hypiak && sudo -u hypiak npm run backup
 ```
+
+Tworzy `backups/hypiak-RRRR-MM-DD-GGmm.db` i zostawia 14 najnowszych. Codzienny cron (`sudo -u hypiak crontab -e`):
+
+```
+15 4 * * * cd /var/www/hypiak && /usr/bin/npm run backup >> /var/www/hypiak/backups/cron.log 2>&1
+```
+
+Odtwarzanie: `sudo -u hypiak pm2 stop hypiak`, skopiuj wybrany plik na `/var/www/hypiak/data/hypiak.db`
+(usuń też stare `hypiak.db-wal` i `hypiak.db-shm`, jeśli są), `sudo -u hypiak pm2 start hypiak`.
+Dobrze od czasu do czasu ściągnąć `backups/` na własny komputer (`scp`).
 
 ## Przydatne na serwerze
 
 ```bash
 sudo -u hypiak pm2 status
 sudo -u hypiak pm2 logs hypiak
+sudo -u hypiak pm2 restart hypiak --update-env
 curl http://127.0.0.1:3000/health
 ```
 
-Plik `.env` na serwerze (opcjonalny): `/var/www/hypiak/.env`.
+## Domena i HTTPS (opcjonalnie, później)
+
+Ustaw rekord A domeny na IP serwera, ponów `DOMAIN=gra.example.com bash /root/hypiak-setup/setup-vps.sh`
+(przepisze konfigurację nginx), potem `certbot --nginx -d gra.example.com`. Do tego czasu ruch nie jest szyfrowany —
+PIN-y i ciasteczka sesji idą czystym tekstem.
+
+## Struktura
+
+```
+public/      # klient (HTML/CSS/JS)
+server/      # Express, baza (node:sqlite), logika gry, muzyka
+scripts/     # seed, create-admin, backup
+test/        # testy (node:test)
+deploy/      # setup VPS, nginx, hook post-receive
+ecosystem.config.cjs  # PM2
+```

@@ -8,7 +8,6 @@ import { musicRouter } from './routes/music.js';
 import { playerRouter } from './routes/player.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const isProd = process.env.NODE_ENV === 'production';
 
 export function createApp({ db, music, clock = { now: () => new Date() } }) {
   const app = express();
@@ -38,7 +37,7 @@ export function createApp({ db, music, clock = { now: () => new Date() } }) {
     res.status(404).json({ error: 'not_found' });
   });
 
-  app.use(express.static(path.join(root, 'public'), { maxAge: isProd ? '1h' : 0 }));
+  app.use(express.static(path.join(root, 'public'), { maxAge: 0 }));
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {

@@ -16,6 +16,7 @@ while read -r _old _new ref; do
   git --work-tree="$APP_DIR" --git-dir="$GIT_DIR" checkout -f "$BRANCH"
 
   cd "$APP_DIR"
+  mkdir -p "$APP_DIR/data"   # baza SQLite (poza gitem); nie zmieniamy uprawnień istniejącego katalogu
   echo "[deploy] npm ci"
   npm ci --omit=dev --no-audit --no-fund
 
