@@ -158,6 +158,8 @@ export function toast(message, { type = 'ok', duration = 3200 } = {}) {
 const GENERIC_ERRORS = {
   network: 'Brak połączenia z serwerem. Sprawdź internet i spróbuj ponownie.',
   wrong_phase: 'Faza gry właśnie się zmieniła.',
+  unsupported_media_type: 'Przeglądarka wysłała dane w nieobsługiwanym formacie. Odśwież stronę i spróbuj ponownie.',
+  music_unavailable: 'Serwis muzyczny chwilowo nie działa. Spróbuj ponownie za chwilę.',
 };
 
 /** Polski komunikat dla ApiError: najpierw mapa kodów widoku, potem ogólne. */

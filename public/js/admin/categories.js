@@ -235,7 +235,7 @@ export async function mount(container, ctx) {
               error.hidden = false;
               return;
             }
-            if (!confirm(`Zatwierdzić wybór i uruchomić fazę 3?\n\nDo gry przejdzie ${total} ${plural(total)}. Tego kroku nie da się cofnąć z poziomu panelu.`)) return;
+            if (!confirm(`Zatwierdzić wybór i uruchomić fazę 3?\n\nDo gry przejdzie ${total} ${plural(total)}. Można to później cofnąć w zakładce Gra.`)) return;
             submit.disabled = true;
             const winners = [...tieChoice.values()];
             const body = { extraIds: [...extras].filter((id) => !winners.includes(id)), tieWinners: winners };

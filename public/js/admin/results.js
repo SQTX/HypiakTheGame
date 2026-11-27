@@ -16,10 +16,11 @@ const EXPORTS = [
 
 /** Miejsca z remisami: równe punkty → to samo miejsce (1, 2, 2, 4). */
 function withPlaces(rows) {
-  const sorted = [...rows].sort((a, b) => b.points - a.points);
+  const cents = (x) => Math.round(Number(x) * 100); // jak na serwerze: remis = te same grosze punktów
+  const sorted = [...rows].sort((a, b) => cents(b.points) - cents(a.points));
   let place = 0;
   return sorted.map((row, i) => {
-    if (i === 0 || row.points !== sorted[i - 1].points) place = i + 1;
+    if (i === 0 || cents(row.points) !== cents(sorted[i - 1].points)) place = i + 1;
     return { ...row, place };
   });
 }

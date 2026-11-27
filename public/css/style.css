@@ -512,6 +512,7 @@ fieldset { margin: 0; min-width: 0; }
 
 .rank-section { padding: 0; }
 .rank-section > :not(summary) { margin: 0 var(--space-4) var(--space-4); }
+.rank-section > .btn--block { width: calc(100% - 2 * var(--space-4)); }
 .rank-section__head {
   display: flex;
   align-items: center;

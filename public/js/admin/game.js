@@ -18,7 +18,8 @@ const SCHEDULE_ERRORS = {
 
 const PHASE_ERRORS = {
   bad_phase: 'Nieznana faza.',
-  use_confirm: 'Fazę 3 uruchamia się przyciskiem w zakładce Kategorie.',
+  use_confirm: 'Fazę 3 (i dalsze) uruchamia się przyciskiem w zakładce Kategorie.',
+  deadline_passed: 'Termin tej fazy już minął — najpierw przesuń go w harmonogramie.',
   schedule_missing: 'Brak terminu w harmonogramie dla tej fazy — uzupełnij i zapisz harmonogram.',
 };
 
