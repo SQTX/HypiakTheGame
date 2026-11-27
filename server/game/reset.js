@@ -80,8 +80,15 @@ export async function resetGame(db, { now = new Date(), backupDir = null, suffix
       db.prepare("UPDATE game SET phase = 'setup', updated_at = ? WHERE id = 1").run(now.toISOString());
     });
   } catch (err) {
-    // Reset się nie udał — dane w grze są nietknięte, więc świeża kopia jest zbędna; starych kopii nie ruszamy.
-    if (backupPath) rmSync(backupPath, { force: true });
+    // Reset się nie udał. Świeżą kopię usuwamy tylko, gdy transakcja na pewno została wycofana (dane nietknięte);
+    // inaczej zostaje jako zabezpieczenie. Starych kopii nie ruszamy. Błąd sprzątania nie przykrywa błędu resetu.
+    if (backupPath && !db.isTransaction) {
+      try {
+        rmSync(backupPath, { force: true });
+      } catch (cleanupErr) {
+        console.error('[hypiak] nie udało się usunąć zbędnej kopii po nieudanym resecie:', cleanupErr.message);
+      }
+    }
     throw err;
   }
   // Udany reset: dopiero teraz przycinamy stare kopie (błąd sprzątania nie cofa resetu).
