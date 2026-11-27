@@ -24,3 +24,14 @@ test('formatNumber: integers as-is, fractions to 2 decimals with comma', () => {
   assert.equal(formatNumber(4 / 3), '1,33');
   assert.equal(formatNumber(2.999), '3');
 });
+
+test('toCsv: formula injection guard prefixes strings only', () => {
+  const one = (a) => toCsv([{ a }], [{ key: 'a', header: 'A' }]).split('\r\n')[1];
+  assert.equal(one('=1+1'), "'=1+1");
+  assert.equal(one('-x'), "'-x");
+  for (const c of ['+', '@', '\t']) assert.equal(one(`${c}x`), `'${c}x`);
+  assert.equal(one('=a;b'), '"\'=a;b"');
+  assert.equal(one('plain'), 'plain');
+  assert.equal(one(-5), '-5');
+  assert.equal(one('a=b'), 'a=b');
+});

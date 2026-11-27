@@ -1,7 +1,9 @@
 // CSV pod polski Excel (B8): BOM, separator `;`, CRLF, cytowanie pól ze znakami specjalnymi.
 
 const cell = (value) => {
-  const s = value === null || value === undefined ? '' : String(value);
+  let s = value === null || value === undefined ? '' : String(value);
+  // Ochrona przed wstrzykiwaniem formuł w Excelu: tekst zaczynający się od = + - @ TAB CR dostaje apostrof.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[;"\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 };
 

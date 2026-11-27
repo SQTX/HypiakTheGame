@@ -148,3 +148,15 @@ test('progress counts match seeded actions', async () => {
     assert.deepEqual(b, { id: bob, displayName: 'bobby', active: false, categories: 2, categoryVotes: 0, songs: 1, rankings: 1 });
   } finally { await app.close(); }
 });
+
+test('PIN change revokes sessions, keeping the acting admin own session', async () => {
+  const { app, call, bob, admin, cookie } = await setup();
+  try {
+    const old = await app.login('bobby', '2222');
+    assert.equal((await call('GET', '/api/me', undefined, old)).status, 200);
+    assert.equal((await call('PATCH', `/api/admin/users/${bob}`, { pin: '3333' })).status, 200);
+    assert.equal((await call('GET', '/api/me', undefined, old)).status, 401);
+    assert.equal((await call('PATCH', `/api/admin/users/${admin}`, { pin: '4444' })).status, 200);
+    assert.equal((await call('GET', '/api/me', undefined, cookie)).status, 200);
+  } finally { await app.close(); }
+});

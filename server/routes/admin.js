@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { clearLoginFailures, createUser } from '../auth.js';
+import { clearLoginFailures, createUser, parseCookies } from '../auth.js';
 import { inTransaction } from '../db.js';
 import { toCsv, formatNumber } from '../csv.js';
 import { PHASES, SCHEDULE_KEYS, advanceIfDue, defaultSchedule, getGame, requirePhase, setPhase, setSchedule } from '../game/phases.js';
@@ -55,7 +55,12 @@ adminRouter.patch('/users/:id', (req, res) => {
   if (cols.length) {
     db.prepare(`UPDATE users SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(changes), id);
     if (changes.active === 0) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
-    if (changes.pin !== undefined) clearLoginFailures(db, row.login);
+    if (changes.pin !== undefined) {
+      // Zmiana PIN-u unieważnia sesje użytkownika; własną bieżącą sesję admin zachowuje.
+      const keep = id === req.user.id ? parseCookies(req.headers.cookie).sid ?? '' : '';
+      db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(id, keep);
+      clearLoginFailures(db, row.login);
+    }
   }
   res.json(adminUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)));
 });

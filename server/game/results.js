@@ -11,6 +11,8 @@ const rankingsFor = (db, categoryId) =>
     .all(categoryId)
     .map((r) => ({ voterId: r.voter_id, order: JSON.parse(r.ranking) }));
 
+const cents = (x) => Math.round(x * 100);
+
 export function computeResults(db) {
   const users = loadUsers(db);
   const name = (id) => users.get(id).display_name;
@@ -32,7 +34,10 @@ export function computeResults(db) {
       })),
     };
   });
-  const players = playerTotals(scored).map((p) => ({ userId: p.userId, displayName: name(p.userId), points: p.points }));
+  // Sumy ułamkowe porównujemy po zaokrągleniu do 2 miejsc (tak jak są wyświetlane).
+  const players = playerTotals(scored)
+    .map((p) => ({ userId: p.userId, displayName: name(p.userId), points: p.points }))
+    .sort((a, b) => cents(b.points) - cents(a.points) || a.userId - b.userId);
   const voted = votedStatus(db, cats, users);
   return { categories, players, voted };
 }
@@ -94,5 +99,5 @@ export function rankingRows(db) {
 
 // Miejsca z remisami (1,1,3): równe punkty = to samo miejsce.
 export function withPlaces(items, key = 'points') {
-  return items.map((it) => ({ ...it, place: items.findIndex((o) => o[key] === it[key]) + 1 }));
+  return items.map((it) => ({ ...it, place: items.findIndex((o) => cents(o[key]) === cents(it[key])) + 1 }));
 }

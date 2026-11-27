@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestApp } from './helpers.js';
 import { setPhase, setSchedule } from '../server/game/phases.js';
+import { withPlaces } from '../server/game/results.js';
 
 async function setup() {
   const app = await startTestApp();
@@ -199,4 +200,36 @@ test('songs, results lock/unlock with duplicate split, CSV export lock', async (
   } finally {
     await app.close();
   }
+});
+
+test('deactivated voter ranking still counts (B11); D13 needs every category ranked', async () => {
+  const { app, call, cat, ids } = await setup();
+  try {
+    const c1 = cat('alice', 'Jedna', { qualified: 'auto' });
+    const c2 = cat('alice', 'Dwa', { qualified: 'auto' });
+    for (const t of ['mock-001', 'mock-002']) app.db.prepare('INSERT INTO tracks (spotify_id, title, artists) VALUES (?, ?, ?)').run(t, t, 'a');
+    const sub = (c, u, t) => app.db.prepare('INSERT INTO submissions (category_id, user_id, spotify_id, created_at) VALUES (?, ?, ?, ?)').run(c, ids[u], t, 'x');
+    const rank = (c, u, order) => app.db.prepare('INSERT INTO song_rankings (voter_id, category_id, ranking, saved_at) VALUES (?, ?, ?, ?)').run(ids[u], c, JSON.stringify(order), 'x');
+    for (const c of [c1, c2]) { sub(c, 'alice', 'mock-001'); sub(c, 'bobby', 'mock-002'); }
+    setPhase(app.db, 'songs_vote');
+    rank(c1, 'admin', ['mock-001', 'mock-002']);
+    let r = await call('GET', '/api/admin/results');
+    assert.equal(r.body.locked, true); // ranked only one of two categories
+    rank(c2, 'admin', ['mock-002', 'mock-001']);
+    // carol has ranked c1 and is then deactivated; her ranking must still count
+    rank(c1, 'carol', ['mock-002', 'mock-001']);
+    app.db.prepare('UPDATE users SET active = 0 WHERE id = ?').run(ids.carol);
+    r = await call('GET', '/api/admin/results');
+    assert.equal(r.body.locked, false);
+    const c1songs = r.body.categories.find((c) => c.id === c1).songs;
+    assert.deepEqual(c1songs.map((s) => [s.track.spotifyId, s.points]), [['mock-001', 5], ['mock-002', 5]]); // 4/1 from admin + 1/4 from deactivated carol
+    assert.equal(r.body.voted.some((v) => v.userId === ids.carol), false);
+  } finally {
+    await app.close();
+  }
+});
+
+test('withPlaces compares totals rounded to 2 decimals', () => {
+  const placed = withPlaces([{ points: 2 }, { points: 1.9999999999999998 }, { points: 1 }]);
+  assert.deepEqual(placed.map((p) => p.place), [1, 1, 3]);
 });
