@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Jednorazowa konfiguracja świeżego VPS (Ubuntu 24.04 / Debian 12, np. OVH).
-# Uruchom jako root:
-#   scp deploy/* root@IP:/root/hypiak-setup/
-#   ssh root@IP 'bash /root/hypiak-setup/setup-vps.sh'
+# Jednorazowa konfiguracja świeżego VPS (Debian 12+ / Ubuntu 24.04, np. OVH).
+# Na OVH logujesz się jako `debian` (na Ubuntu: `ubuntu`) i używasz sudo, nie root:
+#   scp -r deploy debian@IP:hypiak-setup
+#   ssh -t debian@IP 'sudo bash hypiak-setup/setup-vps.sh'
 # DOMAIN jest opcjonalne — bez niego gra działa po HTTP na IP serwera (decyzja właściciela).
 # Skrypt można bezpiecznie uruchomić ponownie.
 set -euo pipefail
@@ -10,7 +10,7 @@ set -euo pipefail
 DOMAIN="${DOMAIN:-}"
 APP_USER="${APP_USER:-hypiak}"
 NODE_MAJOR="${NODE_MAJOR:-24}"
-APP_DIR="/var/www/hypiak"
+APP_DIR="/var/www/hypiak-the-game"
 GIT_DIR="/home/${APP_USER}/hypiak.git"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -18,17 +18,20 @@ if [[ -n "$DOMAIN" ]]; then
   SERVER_NAME="$DOMAIN"; DEFAULT_SERVER=""; HOST_LABEL="$DOMAIN"
 else
   SERVER_NAME="_"; DEFAULT_SERVER=" default_server"
-  HOST_LABEL="$(hostname -I | awk '{print $1}')"
+  HOST_LABEL="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
   HOST_LABEL="${HOST_LABEL:-IP_SERWERA}"
 fi
 
-[[ $EUID -eq 0 ]] || { echo "Uruchom jako root"; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "Uruchom przez sudo: sudo bash setup-vps.sh"; exit 1; }
+
+# Katalog domowy użytkownika logowania (debian/ubuntu) jest niedostępny dla ${APP_USER}; git/node uruchamiane stamtąd przez sudo -u kończą się błędem.
+cd /
 
 echo "==> Aktualizacja systemu"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 apt-get upgrade -y
-apt-get install -y curl ca-certificates gnupg git nginx ufw fail2ban certbot python3-certbot-nginx
+apt-get install -y curl ca-certificates gnupg git nginx ufw fail2ban python3-systemd cron certbot python3-certbot-nginx
 
 echo "==> Node.js ${NODE_MAJOR}.x (NodeSource)"
 if ! command -v node >/dev/null || [[ "$(node -v | cut -d. -f1 | tr -d v)" -lt "$NODE_MAJOR" ]]; then
@@ -44,10 +47,26 @@ echo "==> Użytkownik ${APP_USER}"
 if ! id "$APP_USER" >/dev/null 2>&1; then
   adduser --disabled-password --gecos "" "$APP_USER"
 fi
-# Klucze SSH roota -> użytkownik deploy (żeby `git push` działał na tym samym kluczu)
-if [[ -f /root/.ssh/authorized_keys ]]; then
-  install -d -m 700 -o "$APP_USER" -g "$APP_USER" "/home/${APP_USER}/.ssh"
-  install -m 600 -o "$APP_USER" -g "$APP_USER" /root/.ssh/authorized_keys "/home/${APP_USER}/.ssh/authorized_keys"
+# Klucze SSH osoby uruchamiającej skrypt -> użytkownik deploy (żeby `git push` działał na tym samym kluczu).
+# Bierzemy je z konta, z którego wywołano sudo (na OVH: debian/ubuntu), a dopiero gdy go nie ma — z roota.
+# Wpisy z command="..." pomijamy: cloud-init wstawia taki u roota i blokuje on logowanie ("Please login as the user debian").
+KEYS_HOME="$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)"
+KEYS_SRC="${KEYS_HOME:-/root}/.ssh/authorized_keys"
+KEYS_DST="/home/${APP_USER}/.ssh/authorized_keys"
+install -d -m 700 -o "$APP_USER" -g "$APP_USER" "/home/${APP_USER}/.ssh"
+touch "$KEYS_DST"
+if [[ -f "$KEYS_SRC" ]]; then
+  # Dopisujemy tylko brakujące klucze, więc ponowne uruchomienie niczego nie kasuje
+  while IFS= read -r key || [[ -n "$key" ]]; do
+    [[ -z "$key" || "$key" == \#* || "$key" == *command=* ]] && continue
+    grep -qxF -- "$key" "$KEYS_DST" || printf '%s\n' "$key" >> "$KEYS_DST"
+  done < "$KEYS_SRC"
+fi
+chown "$APP_USER:$APP_USER" "$KEYS_DST"
+chmod 600 "$KEYS_DST"
+if [[ ! -s "$KEYS_DST" ]]; then
+  echo "UWAGA: brak klucza SSH w ${KEYS_SRC} — 'git push production main' nie zadziała."
+  echo "       Dodaj klucz (na Macu: ssh-copy-id ${SUDO_USER:-root}@IP) i uruchom skrypt ponownie."
 fi
 
 echo "==> Katalog aplikacji ${APP_DIR}"
@@ -86,11 +105,20 @@ nginx -t
 systemctl reload nginx
 
 echo "==> Firewall (ufw)"
-ufw allow OpenSSH
-ufw allow 'Nginx Full'   # 80 (HTTP) i 443 (na wypadek późniejszego HTTPS)
+# Porty wprost, a nie profile aplikacji — te zależą od dystrybucji
+ufw allow 22/tcp    # SSH — musi być przed "enable"
+ufw allow 80/tcp    # HTTP
+ufw allow 443/tcp   # na wypadek późniejszego HTTPS
 ufw --force enable
 
-systemctl enable --now fail2ban
+# Debian 12+ nie ma /var/log/auth.log (logi są w journald) i fail2ban z domyślną konfiguracją nie startuje
+cat > /etc/fail2ban/jail.d/hypiak-sshd.local <<'JAIL'
+[sshd]
+enabled = true
+backend = systemd
+JAIL
+systemctl enable fail2ban
+systemctl restart fail2ban
 
 cat <<MSG
 
@@ -101,10 +129,10 @@ Lokalnie (na Macu) dodaj remote i wypchnij kod:
   git push production main
 
 Potem na serwerze utwórz konto admina (wypisze login i PIN):
-  cd ${APP_DIR} && sudo -u ${APP_USER} npm run create-admin -- <login>
+  cd ${APP_DIR} && sudo -u ${APP_USER} npm run create-admin -- <login>   # cd jest konieczne
 
 Logi aplikacji:
-  sudo -u ${APP_USER} pm2 logs hypiak
+  sudo -iu ${APP_USER} pm2 logs hypiak
 MSG
 if [[ -n "$DOMAIN" ]]; then
   cat <<MSG

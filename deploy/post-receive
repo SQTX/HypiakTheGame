@@ -24,5 +24,12 @@ while read -r _old _new ref; do
   pm2 startOrReload ecosystem.config.cjs --update-env
   pm2 save
 
+  # PM2 pokazuje "online" także wtedy, gdy proces żyje, ale nie odpowiada — pytamy samą grę
+  echo "[deploy] sprawdzam, czy gra odpowiada"
+  if ! curl -fsS --retry 15 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:3000/health; then
+    echo "[deploy] BŁĄD: gra nie odpowiada. Logi: sudo -iu $(id -un) pm2 logs hypiak" >&2
+    exit 1
+  fi
+
   echo "[deploy] gotowe ✔"
 done

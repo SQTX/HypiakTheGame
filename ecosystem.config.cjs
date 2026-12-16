@@ -1,5 +1,7 @@
 // Konfiguracja PM2 (produkcja na VPS).
 // Jedna instancja: SQLite (jeden zapis naraz) + scheduler w procesie (ticker) — bez trybu cluster.
+const path = require('node:path');
+
 module.exports = {
   apps: [
     {
@@ -15,7 +17,7 @@ module.exports = {
         NODE_ENV: 'production',
         HOST: '127.0.0.1',
         PORT: 3000,
-        DB_PATH: '/var/www/hypiak/data/hypiak.db',
+        DB_PATH: path.join(__dirname, 'data', 'hypiak.db'),
       },
     },
   ],

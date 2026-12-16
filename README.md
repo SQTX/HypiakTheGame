@@ -29,17 +29,24 @@ Konta testowe mają stałe PIN-y: `admin` / `0000`, `gracz1` / `1111`, `gracz2` 
 
 ## VPS (OVH) — pierwsze wdrożenie
 
-Ubuntu 24.04. Gra działa **tylko po HTTP, na adresie IP serwera** — to świadoma decyzja (bez domeny i TLS).
+Debian 12+ (działa też na Ubuntu 24.04). Gra działa **tylko po HTTP, na adresie IP serwera** — to świadoma decyzja (bez domeny i TLS).
 Skrypt instaluje: git, Node.js 24, PM2, nginx, ufw, fail2ban, certbot (na później).
 
-1. Wgraj skrypty i uruchom jako root (skrypt można odpalić ponownie, jest idempotentny):
+Na OVH logujesz się jako `debian` (na Ubuntu: `ubuntu`) i używasz `sudo`, nie `root`. Najpierw wgraj swój klucz SSH — ten sam klucz posłuży
+do `git push production`:
+
+```bash
+ssh-copy-id debian@IP_SERWERA
+```
+
+1. Wgraj skrypty i uruchom (skrypt można odpalić ponownie, jest idempotentny):
 
    ```bash
-   scp -r deploy root@IP_SERWERA:/root/hypiak-setup
-   ssh root@IP_SERWERA 'bash /root/hypiak-setup/setup-vps.sh'
+   scp -r deploy debian@IP_SERWERA:hypiak-setup
+   ssh -t debian@IP_SERWERA 'sudo bash hypiak-setup/setup-vps.sh'
    ```
 
-   Skrypt tworzy użytkownika `hypiak`, katalog `/var/www/hypiak` z `data/` (baza) i `.env` oraz bare repo.
+   Skrypt tworzy użytkownika `hypiak`, katalog `/var/www/hypiak-the-game` z `data/` (baza) i `.env` oraz bare repo.
 
 2. Lokalnie dodaj remote `production` i wypchnij kod (hook `post-receive` robi checkout, `npm ci --omit=dev`
    i `pm2 reload`):
@@ -52,8 +59,8 @@ Skrypt instaluje: git, Node.js 24, PM2, nginx, ufw, fail2ban, certbot (na późn
 3. Na serwerze utwórz konto admina (wypisze login i PIN):
 
    ```bash
-   ssh root@IP_SERWERA
-   cd /var/www/hypiak && sudo -u hypiak npm run create-admin -- <login> [nazwa]
+   ssh debian@IP_SERWERA
+   cd /var/www/hypiak-the-game && sudo -u hypiak npm run create-admin -- <login> [nazwa]
    ```
 
 4. Gra jest pod `http://IP_SERWERA/`.
@@ -72,34 +79,34 @@ sprawdza, czy plik się zmienił, więc po deployu telefony nie trzymają stareg
 
 ## Spotify
 
-Bez kluczy działa wyszukiwarka mock. Żeby włączyć prawdziwą, wpisz w `/var/www/hypiak/.env`:
+Bez kluczy działa wyszukiwarka mock. Żeby włączyć prawdziwą, wpisz w `/var/www/hypiak-the-game/.env`:
 
 ```
 SPOTIFY_CLIENT_ID=...
 SPOTIFY_CLIENT_SECRET=...
 ```
 
-i `sudo -u hypiak pm2 restart hypiak --update-env`. W logach zobaczysz `[hypiak] music provider: spotify`.
+i `sudo -iu hypiak pm2 restart hypiak --update-env`. W logach zobaczysz `[hypiak] music provider: spotify`.
 
 ## Backup i odtwarzanie
 
 ```bash
-cd /var/www/hypiak && sudo -u hypiak npm run backup
+cd /var/www/hypiak-the-game && sudo -u hypiak npm run backup
 ```
 
 Tworzy `backups/hypiak-RRRR-MM-DD-GGmm.db` i zostawia 14 najnowszych. Codzienny cron (`sudo -u hypiak crontab -e`):
 
 ```
-15 4 * * * cd /var/www/hypiak && /usr/bin/npm run backup >> /var/www/hypiak/backups/cron.log 2>&1
+15 4 * * * cd /var/www/hypiak-the-game && /usr/bin/npm run backup >> /var/www/hypiak-the-game/backups/cron.log 2>&1
 ```
 
 Odtwarzanie:
 
 ```bash
-sudo -u hypiak pm2 stop hypiak
-sudo -u hypiak rm -f /var/www/hypiak/data/hypiak.db-wal /var/www/hypiak/data/hypiak.db-shm
-sudo -u hypiak cp /var/www/hypiak/backups/hypiak-RRRR-MM-DD-GGmm.db /var/www/hypiak/data/hypiak.db
-sudo -u hypiak pm2 start hypiak
+sudo -iu hypiak pm2 stop hypiak
+sudo -iu hypiak rm -f /var/www/hypiak-the-game/data/hypiak.db-wal /var/www/hypiak-the-game/data/hypiak.db-shm
+sudo -iu hypiak cp /var/www/hypiak-the-game/backups/hypiak-RRRR-MM-DD-GGmm.db /var/www/hypiak-the-game/data/hypiak.db
+sudo -iu hypiak pm2 start hypiak
 ```
 
 Dobrze od czasu do czasu ściągnąć `backups/` na własny komputer (`scp`).
@@ -107,15 +114,15 @@ Dobrze od czasu do czasu ściągnąć `backups/` na własny komputer (`scp`).
 ## Przydatne na serwerze
 
 ```bash
-sudo -u hypiak pm2 status
-sudo -u hypiak pm2 logs hypiak
-sudo -u hypiak pm2 restart hypiak --update-env
+sudo -iu hypiak pm2 status
+sudo -iu hypiak pm2 logs hypiak
+sudo -iu hypiak pm2 restart hypiak --update-env
 curl http://127.0.0.1:3000/health
 ```
 
 ## Domena i HTTPS (opcjonalnie, później)
 
-Ustaw rekord A domeny na IP serwera, ponów `DOMAIN=gra.example.com bash /root/hypiak-setup/setup-vps.sh`
+Ustaw rekord A domeny na IP serwera, ponów `sudo DOMAIN=gra.example.com bash ~/hypiak-setup/setup-vps.sh`
 (przepisze konfigurację nginx), potem `certbot --nginx -d gra.example.com`. Do tego czasu ruch nie jest szyfrowany —
 PIN-y i ciasteczka sesji idą czystym tekstem.
 

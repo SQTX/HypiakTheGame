@@ -8,3 +8,4 @@ data/
 seed-accounts.txt
 *.accounts.txt
 backups/
+priv/
