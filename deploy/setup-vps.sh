@@ -53,17 +53,23 @@ fi
 KEYS_HOME="$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)"
 KEYS_SRC="${KEYS_HOME:-/root}/.ssh/authorized_keys"
 KEYS_DST="/home/${APP_USER}/.ssh/authorized_keys"
-install -d -m 700 -o "$APP_USER" -g "$APP_USER" "/home/${APP_USER}/.ssh"
-touch "$KEYS_DST"
+# Wszystko w katalogach ${APP_USER} zapisuje sam ${APP_USER}, nie root: inaczej przejęte konto gry mogłoby
+# podstawić dowiązanie i przy ponownym uruchomieniu skryptu przejąć dowolny plik systemu.
+sudo -u "$APP_USER" install -d -m 700 "/home/${APP_USER}/.ssh"
+KEYS=""
 if [[ -f "$KEYS_SRC" ]]; then
-  # Dopisujemy tylko brakujące klucze, więc ponowne uruchomienie niczego nie kasuje
-  while IFS= read -r key || [[ -n "$key" ]]; do
-    [[ -z "$key" || "$key" == \#* || "$key" == *command=* ]] && continue
-    grep -qxF -- "$key" "$KEYS_DST" || printf '%s\n' "$key" >> "$KEYS_DST"
-  done < "$KEYS_SRC"
+  KEYS="$(grep -vE '^[[:space:]]*(#|$)|command=' "$KEYS_SRC" || true)"
 fi
-chown "$APP_USER:$APP_USER" "$KEYS_DST"
-chmod 600 "$KEYS_DST"
+# Dopisujemy tylko brakujące klucze, więc ponowne uruchomienie niczego nie kasuje
+printf '%s\n' "$KEYS" | sudo -u "$APP_USER" bash -c '
+  set -euo pipefail
+  touch "$1"
+  chmod 600 "$1"
+  while IFS= read -r key; do
+    [[ -z "$key" ]] && continue
+    grep -qxF -- "$key" "$1" || printf "%s\n" "$key" >> "$1"
+  done
+' _ "$KEYS_DST"
 if [[ ! -s "$KEYS_DST" ]]; then
   echo "UWAGA: brak klucza SSH w ${KEYS_SRC} — 'git push production main' nie zadziała."
   echo "       Dodaj klucz (na Macu: ssh-copy-id ${SUDO_USER:-root}@IP) i uruchom skrypt ponownie."
@@ -71,17 +77,14 @@ fi
 
 echo "==> Katalog aplikacji ${APP_DIR}"
 install -d -o "$APP_USER" -g "$APP_USER" "$APP_DIR"
-install -d -m 700 -o "$APP_USER" -g "$APP_USER" "$APP_DIR/data"
-install -d -m 700 -o "$APP_USER" -g "$APP_USER" "$APP_DIR/backups"
+sudo -u "$APP_USER" install -d -m 700 "$APP_DIR/data" "$APP_DIR/backups"
 if [[ ! -f "$APP_DIR/.env" ]]; then
   # Ten sam DB_PATH dla PM2 i dla skryptów CLI (create-admin, seed, backup)
-  cat > "$APP_DIR/.env" <<ENV
+  sudo -u "$APP_USER" bash -c 'umask 077; cat > "$1"' _ "$APP_DIR/.env" <<ENV
 DB_PATH=${APP_DIR}/data/hypiak.db
 # SPOTIFY_CLIENT_ID=
 # SPOTIFY_CLIENT_SECRET=
 ENV
-  chown "$APP_USER:$APP_USER" "$APP_DIR/.env"
-  chmod 600 "$APP_DIR/.env"
 fi
 
 echo "==> Repo git (bare) ${GIT_DIR}"
@@ -89,9 +92,8 @@ if [[ ! -d "$GIT_DIR" ]]; then
   sudo -u "$APP_USER" git init --bare --initial-branch=main "$GIT_DIR"
 fi
 sed -e "s|__APP_DIR__|${APP_DIR}|g" -e "s|__GIT_DIR__|${GIT_DIR}|g" \
-  "$SCRIPT_DIR/post-receive" > "$GIT_DIR/hooks/post-receive"
-chmod +x "$GIT_DIR/hooks/post-receive"
-chown "$APP_USER:$APP_USER" "$GIT_DIR/hooks/post-receive"
+  "$SCRIPT_DIR/post-receive" \
+  | sudo -u "$APP_USER" bash -c 'cat > "$1" && chmod 755 "$1"' _ "$GIT_DIR/hooks/post-receive"
 
 echo "==> PM2 autostart (systemd) dla ${APP_USER}"
 env PATH="$PATH:/usr/bin" pm2 startup systemd -u "$APP_USER" --hp "/home/${APP_USER}" >/dev/null
