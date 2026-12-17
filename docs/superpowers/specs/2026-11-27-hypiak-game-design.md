@@ -129,6 +129,9 @@ lub jest za blisko, panel wymaga podania nowego (i ewentualnie przesunięcia kol
 - Punkty piosenki w kategorii = suma od wszystkich głosujących.
 
 ### Faza 5 — zamknięte (D11, S10)
+
+> **Zmiana 2026-12-17 (D17):** po odliczaniu rusza gala na żywo i gracze widzą wyniki — patrz [projekt gali](2026-12-17-gala-design.md).
+
 - Gracz nie widzi żadnych danych gry: tylko komunikat o zakończeniu i timer do daty ogłoszenia ustawionej przez admina.
 - Po upływie timera: „Wyniki ogłoszone” — nadal bez danych.
 

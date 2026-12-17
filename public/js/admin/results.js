@@ -1,10 +1,7 @@
 // Zakładka „Wyniki i eksport”: wyniki widoczne dla admina dopiero po własnych rankingach (albo po fazie końcowej),
 // plus pliki CSV do pobrania.
 
-import { PHASE_LABELS, errorView, h, loadingView, toast, trackMeta } from '../ui.js';
-
-const nf = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 2 });
-const fmt = (n) => nf.format(Math.round((Number(n) + Number.EPSILON) * 100) / 100);
+import { PHASE_LABELS, errorView, formatPoints as fmt, h, loadingView, toast, trackMeta } from '../ui.js';
 
 const EXPORTS = [
   ['categories', 'Kategorie (wyniki głosowania)'],

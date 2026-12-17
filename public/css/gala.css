@@ -1,0 +1,187 @@
+/* Gala wyników: scena (piosenki, podium) + tabela graczy. Telefon najpierw, od 900 px tabela z boku. */
+
+.container--wide { max-width: 1120px; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gala {
+  --gold: #f5c542;
+  --silver: #cfd6dd;
+  --bronze: #dd9257;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.gala__stage { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.gala__board { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.gala__title h1 { margin-top: var(--space-1); }
+.gala__notice { padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--danger-soft); font-size: 0.875rem; }
+
+/* Telefon: gdy dolicza się punkty, tabela wjeżdża na górę, żeby było widać zamianę miejsc. */
+.gala[data-type="table"] .gala__board { order: -1; }
+
+.gala__intro, .gala[data-type="title"] .gala__title, .gala__finale {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 260px;
+  text-align: center;
+  animation: gala-rise 0.7s var(--ease) both;
+}
+.gala__intro h1, .gala[data-type="title"] .gala__title h1 { font-size: clamp(2rem, 8vw, 3.5rem); margin: 0; }
+
+/* ---------- piosenki ---------- */
+.gala-songs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.gala-songs:empty { display: none; }
+
+.gala-song {
+  --medal: var(--muted);
+  display: grid;
+  grid-template-columns: 2rem auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border-left: 4px solid var(--medal);
+  border-radius: var(--radius);
+}
+.gala-song--gold { --medal: var(--gold); }
+.gala-song--silver { --medal: var(--silver); }
+.gala-song--bronze { --medal: var(--bronze); }
+.gala-song__place { font-size: 1.25rem; font-weight: 800; text-align: center; color: var(--medal); }
+.gala-song__text { display: flex; flex-direction: column; line-height: 1.35; min-width: 0; }
+.gala-song__meta { color: var(--muted); font-size: 0.875rem; }
+.gala-song__by { font-size: 0.875rem; }
+.gala-song__points { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.gala-song__points strong { font-size: 1.125rem; }
+.gala-song__points span { color: var(--muted); font-size: 0.75rem; }
+
+.gala-song.is-featured {
+  padding: var(--space-4);
+  background: color-mix(in srgb, var(--medal) 18%, var(--surface));
+}
+.gala-song.is-featured .cover { width: 88px; height: 88px; font-size: 2rem; }
+.gala-song.is-featured .gala-song__place { font-size: 2rem; }
+.gala-song.is-featured .gala-song__title { font-size: 1.25rem; line-height: 1.2; }
+.gala-song.is-featured .gala-song__points strong { font-size: 1.5rem; }
+.gala-song--gold.is-featured { box-shadow: 0 0 48px color-mix(in srgb, var(--gold) 30%, transparent); }
+.gala-song.is-new { animation: gala-rise 0.6s var(--ease) both; }
+
+/* ---------- tabela ---------- */
+.board { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.board__row {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: oklch(30% 0.06 var(--h));
+  font-weight: 700;
+}
+.board__row::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: var(--w, 0%);
+  background: oklch(50% 0.15 var(--h));
+  transition: width 1.4s var(--ease);
+}
+.board__place { text-align: center; font-variant-numeric: tabular-nums; }
+.board__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board__gain { font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.board__points { min-width: 3ch; text-align: right; font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+
+/* ---------- podium ---------- */
+.podium {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: 560px;
+  align-self: center;
+  text-align: center;
+}
+.podium__col { display: flex; flex-direction: column; gap: var(--space-2); }
+.podium__col--gold { --medal: var(--gold); --height: 150px; }
+.podium__col--silver { --medal: var(--silver); --height: 105px; }
+.podium__col--bronze { --medal: var(--bronze); --height: 72px; }
+.podium__who { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.podium__name { font-size: clamp(1rem, 4.5vw, 1.5rem); line-height: 1.2; color: oklch(82% 0.13 var(--h)); }
+.podium__points { color: var(--muted); font-size: 0.875rem; }
+.podium__block {
+  display: grid;
+  place-items: center;
+  height: var(--height);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--medal);
+  color: var(--accent-ink);
+  font-size: 2.5rem;
+  font-weight: 800;
+}
+.podium__col.is-hidden .podium__block { background: var(--surface-2); color: var(--muted); }
+.gala[data-type="podium3"] .podium__col--bronze,
+.gala[data-type="podium2"] .podium__col--silver,
+.gala[data-type="podium1"] .podium__col--gold { animation: gala-rise 0.8s var(--ease) both; }
+.gala__finale { animation: none; }
+
+/* ---------- po gali ---------- */
+.gala__categories { display: flex; flex-direction: column; gap: var(--space-2); }
+.gala-category { background: var(--surface); border-radius: var(--radius); }
+.gala-category summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-4);
+  font-weight: 700;
+  cursor: pointer;
+}
+.gala-category summary .small { white-space: nowrap; }
+.gala-category .gala-songs { padding: 0 var(--space-2) var(--space-2); }
+.gala-category .gala-song { background: var(--surface-2); }
+
+@keyframes gala-rise {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+}
+
+@media (max-width: 479px) {
+  .gala-song { grid-template-columns: 1.5rem auto minmax(0, 1fr) auto; gap: var(--space-2); padding-inline: var(--space-2); }
+  .gala-song.is-featured { padding: var(--space-3) var(--space-2); }
+  .gala-song.is-featured .cover { width: 72px; height: 72px; }
+}
+
+@media (min-width: 900px) {
+  .gala:not(.gala--done) { display: grid; grid-template-columns: 360px minmax(0, 1fr); align-items: start; gap: var(--space-6); }
+  .gala__notice { grid-column: 1 / -1; }
+  .gala:not(.gala--done) .gala__board { order: -1; }
+  .gala--done { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; gap: var(--space-6); }
+  .gala--done .gala__title, .gala--done .podium { grid-column: 1 / -1; }
+  .gala--done .podium { justify-self: center; }
+  .gala__notice { order: -2; }
+  .gala-song.is-featured .cover { width: 120px; height: 120px; }
+  .gala-song.is-featured .gala-song__title { font-size: 1.75rem; }
+  .gala__intro, .gala[data-type="title"] .gala__title, .gala__finale { min-height: 420px; }
+  .podium__col--gold { --height: 220px; }
+  .podium__col--silver { --height: 155px; }
+  .podium__col--bronze { --height: 105px; }
+}

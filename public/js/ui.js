@@ -56,6 +56,13 @@ export function plural(n, one, few, many) {
   return units >= 2 && units <= 4 && !(tens >= 12 && tens <= 14) ? few : many;
 }
 
+// ---------- punkty ----------
+
+const pointsFormat = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 2 });
+
+/** Punkty po polsku, najwyżej 2 miejsca po przecinku: 24.5 → „24,5”. */
+export const formatPoints = (n) => pointsFormat.format(Math.round((Number(n) + Number.EPSILON) * 100) / 100);
+
 // ---------- daty ----------
 
 const formatters = new Map();

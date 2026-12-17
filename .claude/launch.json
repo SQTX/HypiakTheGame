@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "hypiak-gala",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["DB_PATH=data/demo-wyniki.db", "PORT=3001", "npm", "run", "dev"],
+      "port": 3001
     }
   ]
 }

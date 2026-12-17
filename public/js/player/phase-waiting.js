@@ -1,6 +1,7 @@
-// Fazy bez akcji gracza: setup i categories_select (komunikat oczekiwania) oraz closed (duży timer do ogłoszenia wyników).
+// Fazy bez akcji gracza: setup i categories_select (komunikat oczekiwania) oraz closed (odliczanie do gali, potem gala).
 
-import { countdown, formatDate, h, messageCard, splitDuration } from '../ui.js';
+import { countdown, formatDate, h, messageCard, serverNow, splitDuration } from '../ui.js';
+import { mountGala } from './gala.js';
 
 const WAITING = {
   setup: {
@@ -31,13 +32,32 @@ const UNITS = [
   ['seconds', 's'],
 ];
 
-function mountClosed(container, { state, signal }) {
+// Termin gali może się zmienić, gdy gracze czekają, oglądają galę albo mają otwarte wyniki (powtórka) —
+// sprawdzamy co 30 s, żeby nikt nie przegapił startu.
+const RECHECK_MS = 30_000;
+
+function watchRevealDate({ state, api, refresh, signal }) {
+  const timer = setInterval(async () => {
+    try {
+      const fresh = await api('GET', '/api/state');
+      if (!signal.aborted && (fresh.phase !== state.phase || fresh.revealAt !== state.revealAt)) refresh();
+    } catch {
+      // brak sieci — spróbujemy za chwilę
+    }
+  }, RECHECK_MS);
+  signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+}
+
+function mountClosed(container, ctx) {
+  const { state, signal } = ctx;
   const { revealAt } = state;
+  watchRevealDate(ctx);
+  if (revealAt && Date.parse(revealAt) <= serverNow()) return mountGala(container, ctx);
   if (!revealAt) {
     container.replaceChildren(
       messageCard({
         title: 'Głosowanie zakończone',
-        text: 'Data ogłoszenia wyników zostanie podana wkrótce.',
+        text: 'Data gali z wynikami zostanie podana wkrótce.',
       }),
     );
     return;
@@ -49,29 +69,23 @@ function mountClosed(container, { state, signal }) {
     { class: 'countdown', role: 'timer', 'aria-live': 'off' },
     UNITS.map(([key, label]) => h('div', { class: 'countdown__unit' }, values[key], h('span', { class: 'countdown__label' }, label))),
   );
-  const pendingView = h(
-    'section',
-    { class: 'card reveal' },
-    h('p', { class: 'reveal__lead' }, 'Głosowanie zakończone. Wyniki zostaną ogłoszone za:'),
-    timer,
-    h('p', { class: 'muted small' }, `Ogłoszenie: ${formatDate(revealAt)}`),
-  );
-  const doneView = () =>
+  container.replaceChildren(
     h(
       'section',
-      { class: 'card reveal reveal--done' },
-      h('h2', { class: 'reveal__title' }, 'Wyniki ogłoszone'),
-      h('p', { class: 'muted' }, 'Wyniki poznacie od organizatorów gry. Dziękujemy za wspólną zabawę!'),
-    );
-
-  container.replaceChildren(pendingView);
+      { class: 'card reveal' },
+      h('p', { class: 'reveal__lead' }, 'Głosowanie zakończone. Gala z wynikami zacznie się za:'),
+      timer,
+      h('p', { class: 'muted small' }, `Start gali: ${formatDate(revealAt)}`),
+      h('p', { class: 'hint' }, 'Gala leci na żywo, dla wszystkich w tym samym momencie. Zostaw tę stronę otwartą — ruszy sama.'),
+    ),
+  );
   countdown(timer, revealAt, {
     signal,
     render: (_el, ms) => {
       const parts = splitDuration(ms);
       for (const [key] of UNITS) values[key].textContent = String(parts[key]).padStart(key === 'days' ? 1 : 2, '0');
       timer.setAttribute('aria-label', `${parts.days} dni, ${parts.hours} godz., ${parts.minutes} min`);
-      if (ms <= 0) container.replaceChildren(doneView());
     },
+    onEnd: () => mountGala(container, ctx),
   });
 }

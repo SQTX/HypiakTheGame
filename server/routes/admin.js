@@ -74,7 +74,7 @@ adminRouter.get('/game', (req, res) => {
 });
 
 adminRouter.put('/game/schedule', (req, res) => {
-  const { db } = req.app.locals;
+  const { db, clock } = req.app.locals;
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'bad_body');
   const partial = {};
@@ -85,6 +85,10 @@ adminRouter.put('/game/schedule', (req, res) => {
       if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) throw new HttpError(400, 'bad_date');
       partial[key] = new Date(value).toISOString();
     }
+  }
+  // Data gali z przeszłości odsłoniłaby od razu wszystkie wyniki, bez odliczania.
+  if (partial.reveal && partial.reveal !== getGame(db).schedule.reveal && Date.parse(partial.reveal) <= clock.now().getTime()) {
+    throw new HttpError(400, 'reveal_past');
   }
   setSchedule(db, partial);
   res.status(204).end();

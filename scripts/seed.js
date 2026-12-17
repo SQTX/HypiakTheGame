@@ -1,5 +1,6 @@
 // Seed: czyści bazę i wypełnia ją przykładowymi danymi do wybranej fazy gry (tylko dev).
-// Użycie: npm run seed -- [--phase=<faza>] [--db=<ścieżka>] [--categories=<1-10>] [--songs=<1-5>]
+// Użycie: npm run seed -- [--phase=<faza>] [--db=<ścieżka>] [--categories=<1-10>] [--songs=<1-5>] [--gala=<sekundy>]
+//   --gala=<sekundy> — tylko z --phase=closed: gala wyników zaczyna się po tylu sekundach (domyślnie za 3 dni).
 //   --categories — kategorii na gracza (categoriesPerPlayer), --songs — piosenek na kategorię (songsPerCategory).
 import { closeSync, existsSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -45,6 +46,12 @@ for (const [arg, key] of Object.entries(SETTING_ARGS)) {
   }
   settingArgs[key] = value;
 }
+
+if ('gala' in args && (target !== 'closed' || !/^\d+$/.test(args.gala))) {
+  console.error('--gala: podaj liczbę sekund do startu gali; działa tylko z --phase=closed.');
+  process.exit(1);
+}
+const galaDelayMs = 'gala' in args ? Number(args.gala) * 1000 : 3 * DAY_MS;
 
 if ('db' in args && !args.db) {
   console.error('Podaj ścieżkę do bazy: --db=<ścieżka>.');
@@ -106,7 +113,7 @@ function buildSchedule() {
   const schedule = {};
   past.forEach((k, i) => (schedule[k] = iso(now.getTime() - 7 * DAY_MS * (past.length - i))));
   future.forEach((k, i) => (schedule[k] = iso(now.getTime() + 3 * DAY_MS + 7 * DAY_MS * i)));
-  schedule.reveal = target === 'closed' ? iso(now.getTime() + 3 * DAY_MS) : iso(Date.parse(schedule.songs_vote) + 7 * DAY_MS);
+  schedule.reveal = target === 'closed' ? iso(now.getTime() + galaDelayMs) : iso(Date.parse(schedule.songs_vote) + 7 * DAY_MS);
   return schedule;
 }
 

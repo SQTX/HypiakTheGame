@@ -7,13 +7,14 @@ export const SCHEDULE_KEYS = [
   ['categories_vote', 'Koniec głosowania na kategorie'],
   ['songs_submit', 'Koniec zgłaszania piosenek'],
   ['songs_vote', 'Koniec głosowania na piosenki'],
-  ['reveal', 'Ogłoszenie wyników'],
+  ['reveal', 'Start gali z wynikami'],
 ];
 
 export const SCHEDULE_ERRORS = {
   bad_body: 'Nieprawidłowe dane harmonogramu.',
   bad_date: 'Któraś z dat jest nieprawidłowa.',
-  schedule_order: 'Terminy muszą być w kolejności: zgłaszanie kategorii → głosowanie na kategorie → zgłaszanie piosenek → głosowanie na piosenki → ogłoszenie wyników.',
+  reveal_past: 'Start gali musi być w przyszłości — inaczej wyniki pokazałyby się od razu, bez odliczania.',
+  schedule_order: 'Terminy muszą być w kolejności: zgłaszanie kategorii → głosowanie na kategorie → zgłaszanie piosenek → głosowanie na piosenki → start gali.',
 };
 
 const PHASE_ERRORS = {
@@ -98,6 +99,7 @@ export async function mount(container, ctx) {
     },
     h('h2', null, 'Harmonogram'),
     h('p', { class: 'hint' }, 'Godziny podajesz w czasie lokalnym tej przeglądarki (zwykle Europe/Warsaw); gracze widzą je w czasie warszawskim. Pusty termin = brak automatycznego przejścia.'),
+    h('p', { class: 'hint' }, 'Gala z wynikami rusza sama, u wszystkich naraz, w terminie „Start gali”. Jeśli zamkniesz głosowanie ręcznie już po tym terminie, ustaw nowy — do tego czasu gracze nie zobaczą wyników.'),
     h('div', { class: 'grid-form' }, SCHEDULE_KEYS.map(([key, label]) => h('div', { class: 'field' }, h('label', { for: `sch-${key}` }, label), inputs.get(key)))),
     scheduleError,
     h(

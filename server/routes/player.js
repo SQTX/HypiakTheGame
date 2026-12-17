@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireUser } from '../auth.js';
+import { gameGala, galaStart } from '../game/gala.js';
 import { advanceIfDue, getGame, requirePhase } from '../game/phases.js';
 import { normalizeRanking, seededShuffle } from '../game/scoring.js';
 import { getSettings } from '../game/settings.js';
@@ -59,8 +60,18 @@ playerRouter.get('/state', requireUser, (req, res, next) => {
       progress: progressFor(db, phase, req.user.id),
       settings: getSettings(db),
     };
-    if (phase === 'closed') body.revealAt = schedule.reveal ?? null;
+    if (phase === 'closed') body.revealAt = galaStart(db);
     res.json(body);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Gala wyników: tylko to, co już odsłonięto (D17). Klient pyta ponownie o `nextAt`.
+playerRouter.get('/gala', requireUser, requirePhase('closed'), (req, res, next) => {
+  try {
+    const { db, clock } = req.app.locals;
+    res.set('cache-control', 'no-store').json(gameGala(db, clock.now()));
   } catch (err) {
     next(err);
   }

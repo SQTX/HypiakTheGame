@@ -160,13 +160,13 @@ async function logout(event) {
   location.replace('/login.html');
 }
 
-// Po powrocie do karty (telefon odłożony na kilka dni) sprawdź, czy faza się nie zmieniła.
+// Po powrocie do karty (telefon odłożony na kilka dni) sprawdź, czy nie zmieniła się faza albo termin gali.
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !current || pending) return;
   if (Date.now() - current.loadedAt < 60_000) return;
   try {
     const state = await api('GET', '/api/state');
-    if (state.phase !== current.state.phase) render(state);
+    if (state.phase !== current.state.phase || state.revealAt !== current.state.revealAt) render(state);
     else {
       syncClock(state.serverNow);
       current.loadedAt = Date.now();

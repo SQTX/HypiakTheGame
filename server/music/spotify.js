@@ -2,6 +2,7 @@ import { HttpError } from '../http-error.js';
 
 const ID_RE = /^[A-Za-z0-9]{1,64}$/;
 
+// Okładka 300 px: wystarcza na dużą kartę w gali, a listy i tak ją pomniejszają. Bez takiej — największa dostępna.
 function mapTrack(t) {
   const images = (t.album?.images ?? []).filter((i) => i.width >= 64).sort((a, b) => a.width - b.width);
   return {
@@ -10,7 +11,7 @@ function mapTrack(t) {
     artists: (t.artists ?? []).map((a) => a.name).join(', '),
     album: t.album?.name ?? '',
     year: Number(String(t.album?.release_date ?? '').slice(0, 4)) || null,
-    coverUrl: images[0]?.url ?? null,
+    coverUrl: (images.find((i) => i.width >= 300) ?? images.at(-1))?.url ?? null,
   };
 }
 

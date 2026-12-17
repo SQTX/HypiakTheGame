@@ -27,6 +27,15 @@ Konta testowe mają stałe PIN-y: `admin` / `0000`, `gracz1` / `1111`, `gracz2` 
 `.env` jest opcjonalny (`cp .env.example .env`). Seed odmawia nadpisania bazy, która nie powstała z seeda
 (`--force` to wymusza) i nie działa przy `NODE_ENV=production`.
 
+### Próba gali z wynikami
+
+```bash
+npm run seed -- --phase=closed --db=data/demo-wyniki.db --gala=60   # zakończona gra w osobnej bazie, gala za 60 s
+DB_PATH=data/demo-wyniki.db PORT=3001 npm run dev                   # http://127.0.0.1:3001
+```
+
+Żeby powtórzyć galę, ustaw w panelu admina (zakładka „Gra”) nowy termin „Start gali z wynikami”.
+
 ## VPS (OVH) — pierwsze wdrożenie
 
 Debian 12+ (działa też na Ubuntu 24.04). Gra działa **tylko po HTTP, na adresie IP serwera** — to świadoma decyzja (bez domeny i TLS).

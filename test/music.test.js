@@ -78,7 +78,7 @@ test('spotify: token cached across searches, request format, mapping', async () 
   const search = f.calls.find((c) => c.url.includes('/v1/search'));
   assert.equal(search.url, `https://api.spotify.com/v1/search?type=track&market=PL&limit=10&q=${encodeURIComponent('żółw & co')}`);
   assert.equal(search.opts.headers.Authorization, 'Bearer TOK');
-  assert.deepEqual(r1, [{ spotifyId: 'abc123', title: 'Song', artists: 'A, B', album: 'Alb', year: 1999, coverUrl: 'small' }]);
+  assert.deepEqual(r1, [{ spotifyId: 'abc123', title: 'Song', artists: 'A, B', album: 'Alb', year: 1999, coverUrl: 'mid' }]);
 
   t += (3600 - 60) * 1000 + 1; // token expired
   await p.search('again');
