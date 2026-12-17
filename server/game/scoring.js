@@ -1,3 +1,4 @@
+// songs[].multiplier (domyślnie 1) przelicza punkty piosenki przed ustaleniem miejsc i podziałem (D18).
 // Pure scoring rules (D8, S6, D7, S7, S8, S5, D5, B7, B11). No I/O.
 
 export function rankPoints(x) {
@@ -23,10 +24,14 @@ export function scoreCategory({ songs, rankings }) {
   }
   return songs
     .map((s) => {
-      const p = points.get(s.spotifyId);
+      const basePoints = points.get(s.spotifyId);
+      const multiplier = s.multiplier ?? 1;
+      const p = basePoints * multiplier;
       return {
         spotifyId: s.spotifyId,
         submitters: s.submitters,
+        basePoints,
+        multiplier,
         points: p,
         pointsPerSubmitter: p / s.submitters.length,
       };

@@ -91,3 +91,44 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,           -- categoriesPerPlayer, songsPerCategory (server/game/settings.js)
   value TEXT NOT NULL
 );
+
+-- Kolejna edycja (server/game/edition.js): blokada kategorii po słowach, piosenki inaczej punktowane, archiwum.
+CREATE TABLE IF NOT EXISTS blocked_words (
+  id INTEGER PRIMARY KEY,
+  key TEXT UNIQUE NOT NULL,       -- fold(word)
+  word TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS special_songs (
+  id INTEGER PRIMARY KEY,
+  category_id INTEGER NOT NULL REFERENCES categories(id),
+  song_key TEXT NOT NULL,         -- songKey(track): tytuł bez dopisku wydania + pierwszy wykonawca
+  multiplier REAL NOT NULL CHECK (multiplier BETWEEN 0 AND 2),
+  spotify_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  artists TEXT NOT NULL,
+  album TEXT,
+  year INTEGER,
+  cover_url TEXT,
+  UNIQUE (category_id, song_key)
+);
+
+CREATE TABLE IF NOT EXISTS editions (
+  id INTEGER PRIMARY KEY,
+  finished_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS past_songs (
+  id INTEGER PRIMARY KEY,
+  edition_id INTEGER NOT NULL REFERENCES editions(id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  place INTEGER NOT NULL,
+  points REAL NOT NULL,
+  submitters TEXT NOT NULL,       -- nazwy graczy z tamtej gry, po przecinku
+  spotify_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  artists TEXT NOT NULL,
+  album TEXT,
+  year INTEGER,
+  cover_url TEXT
+);

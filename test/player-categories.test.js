@@ -72,7 +72,7 @@ test('phase 1: submit, edit keeps ids, delete missing, validation', async () => 
   try {
     assert.equal((await call(ca, 'GET', '/api/categories/mine')).status, 409);
     setPhase(app.db, 'categories_submit');
-    assert.deepEqual((await call(ca, 'GET', '/api/categories/mine')).body, { categories: [] });
+    assert.deepEqual((await call(ca, 'GET', '/api/categories/mine')).body, { categories: [], blockedWords: [] });
 
     let r = await call(ca, 'PUT', '/api/categories/mine', { categories: [{ name: ' Rock ', description: ' loud ' }, { name: 'Pop', description: '' }] });
     assert.equal(r.status, 200);
@@ -100,7 +100,7 @@ test('phase 1: submit, edit keeps ids, delete missing, validation', async () => 
     assert.equal((await call(ca, 'GET', '/api/categories/mine')).body.categories.length, 2);
 
     r = await call(ca, 'PUT', '/api/categories/mine', { categories: [] });
-    assert.deepEqual(r.body, { categories: [] });
+    assert.deepEqual(r.body, { categories: [], blockedWords: [] });
   } finally {
     await app.close();
   }

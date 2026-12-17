@@ -20,8 +20,8 @@ export function mount(container, ctx) {
     container.replaceChildren(loadingView());
     ctx
       .api('GET', '/api/categories/mine')
-      .then(({ categories }) => {
-        if (!ctx.signal.aborted) renderForm(container, ctx, categories, load);
+      .then(({ categories, blockedWords }) => {
+        if (!ctx.signal.aborted) renderForm(container, ctx, categories, blockedWords ?? [], load);
       })
       .catch((err) => {
         if (!ctx.signal.aborted && !err.handled) container.replaceChildren(errorView(err, load));
@@ -30,7 +30,18 @@ export function mount(container, ctx) {
   load();
 }
 
-function renderForm(container, ctx, initial, reload) {
+function renderForm(container, ctx, initial, blockedWords, reload) {
+  const blockedBox = h('div', { class: 'stack' });
+  const showBlocked = (words) =>
+    blockedBox.replaceChildren(
+      ...(words.length
+        ? [
+            h('p', { class: 'muted small' }, 'Te tematy są w tej edycji zablokowane. Nazwa kategorii nie może zawierać:'),
+            h('ul', { class: 'chip-list', 'aria-label': 'Zablokowane słowa' }, words.map((w) => h('li', { class: 'chip' }, w))),
+          ]
+        : []),
+    );
+  showBlocked(blockedWords);
   const limit = ctx.state.settings?.categoriesPerPlayer ?? DEFAULT_SLOTS;
   // Więcej zapisanych niż limit (limit zmieniony po zgłoszeniu) — pokazujemy wszystkie, żeby nic nie zniknęło po cichu.
   const slots = Array.from({ length: Math.max(limit, initial.length) }, (_, i) => createSlot(i));
@@ -78,12 +89,21 @@ function renderForm(container, ctx, initial, reload) {
     submit.disabled = true;
     submit.textContent = 'Zapisywanie…';
     try {
-      const { categories } = await ctx.api('PUT', '/api/categories/mine', { categories: payload });
+      const { categories, blockedWords: words } = await ctx.api('PUT', '/api/categories/mine', { categories: payload });
       if (ctx.signal.aborted) return;
       fill(categories);
+      showBlocked(words ?? []);
       toast('Zapisano');
     } catch (err) {
       if (ctx.signal.aborted || err.handled) return;
+      if (err.code === 'blocked_word') {
+        const slot = slots.find((s) => s.name.value.trim() === err.body?.name);
+        const message = `Słowo „${err.body?.word}” jest zablokowane w tej edycji. Wymyśl inną nazwę.`;
+        slot?.showError(message);
+        slot?.name.focus();
+        toast(slot ? 'Nie zapisano. Popraw zaznaczone pole.' : message, { type: 'error', duration: 5000 });
+        return;
+      }
       toast(errorMessage(err, messages), { type: 'error', duration: 5000 });
       if (err.code === 'bad_category') reload();
     } finally {
@@ -115,6 +135,7 @@ function renderForm(container, ctx, initial, reload) {
           'Inni gracze ocenią je anonimowo. Do końca fazy możesz je zmieniać.',
         ),
         h('p', { class: 'intro__progress' }, 'Zapisane: ', savedCount, ` z ${limit}`),
+        blockedBox,
       ),
       form,
     ),
@@ -206,6 +227,7 @@ function createSlot(index) {
     el,
     name,
     description,
+    showError,
     set(category) {
       categoryId = category?.id ?? null;
       name.value = category?.name ?? '';

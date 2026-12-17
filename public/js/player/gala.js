@@ -1,7 +1,7 @@
 // Gala wyników (D17): rysuje migawkę z GET /api/gala i prosi o następną w chwili `nextAt` (zegar serwera).
 // Klient nie zna przyszłych etapów, więc po odświeżeniu lub powrocie do karty po prostu trafia w bieżący moment.
 
-import { formatPoints, h, loadingView, messageCard, plural, serverNow, syncClock, trackCover, trackMeta } from '../ui.js';
+import { formatPoints, h, isSpecial, loadingView, messageCard, plural, serverNow, syncClock, trackCover, trackMeta } from '../ui.js';
 
 const RETRY_MS = 2000;
 const TIMEOUT_MS = 8000;
@@ -168,7 +168,7 @@ function songItem(song) {
       h('span', { class: 'gala-song__meta' }, trackMeta(song.track)),
       h('span', { class: 'gala-song__by' }, shared ? 'Zgłaszają: ' : 'Zgłasza: ', h('strong', null, song.submitters.join(', '))),
     ),
-    h('div', { class: 'gala-song__points' }, h('strong', null, `+${formatPoints(song.points)}`), shared && h('span', null, `po ${formatPoints(song.pointsPerSubmitter)}`)),
+    h('div', { class: 'gala-song__points' }, h('strong', null, `+${formatPoints(song.points)}`), isSpecial(song.multiplier) && h('span', null, `${formatPoints(song.basePoints)} × ${formatPoints(song.multiplier)}`), shared && h('span', null, `po ${formatPoints(song.pointsPerSubmitter)}`)),
   );
 }
 

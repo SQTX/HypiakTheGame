@@ -1,5 +1,6 @@
 // Wyniki (admin only): punktacja kategorii, sumy graczy, status głosowania. Czyste zapytania DB, bez Express.
 import { normalizeRanking, playerTotals, rankPoints, scoreCategory } from './scoring.js';
+import { multiplierLookup } from './edition.js';
 import { eligibleFor, qualifiedCategories, songsForCategory } from './songs.js';
 
 const loadUsers = (db) => new Map(db.prepare('SELECT id, login, display_name, active FROM users ORDER BY id').all().map((u) => [u.id, u]));
@@ -19,7 +20,8 @@ export function computeResults(db) {
   const cats = qualifiedCategories(db);
   const scored = [];
   const categories = cats.map((c) => {
-    const songs = songsForCategory(db, c.id);
+    const multiplierOf = multiplierLookup(db, c.id);
+    const songs = songsForCategory(db, c.id).map((s) => ({ ...s, multiplier: multiplierOf(s.track) }));
     const byId = new Map(songs.map((s) => [s.spotifyId, s]));
     const result = scoreCategory({ songs, rankings: rankingsFor(db, c.id) });
     scored.push(result);
@@ -29,6 +31,8 @@ export function computeResults(db) {
       songs: result.map((s) => ({
         track: byId.get(s.spotifyId).track,
         submitters: s.submitters.map((id) => ({ id, displayName: name(id) })),
+        basePoints: s.basePoints,
+        multiplier: s.multiplier,
         points: s.points,
         pointsPerSubmitter: s.pointsPerSubmitter,
       })),

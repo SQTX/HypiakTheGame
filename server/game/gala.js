@@ -65,6 +65,8 @@ const publicSong = (s) => ({
   place: s.place,
   track: s.track,
   submitters: s.submitters.map((u) => u.displayName),
+  basePoints: s.basePoints,
+  multiplier: s.multiplier,
   points: s.points,
   pointsPerSubmitter: s.pointsPerSubmitter,
 });

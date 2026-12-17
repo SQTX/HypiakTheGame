@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireUser } from '../auth.js';
+import { findBlocked, hasSpecials, listWords, withMultipliers } from '../game/edition.js';
 import { gameGala, galaStart } from '../game/gala.js';
 import { advanceIfDue, getGame, requirePhase } from '../game/phases.js';
 import { normalizeRanking, seededShuffle } from '../game/scoring.js';
@@ -83,9 +84,11 @@ const listMine = (db, userId) =>
     .all(userId)
     .map((r) => ({ id: r.id, name: r.name, description: r.description }));
 
+const mineView = (db, userId) => ({ categories: listMine(db, userId), blockedWords: listWords(db).map((w) => w.word) });
+
 playerRouter.get('/categories/mine', requireUser, requirePhase('categories_submit'), (req, res, next) => {
   try {
-    res.json({ categories: listMine(req.app.locals.db, req.user.id) });
+    res.json(mineView(req.app.locals.db, req.user.id));
   } catch (err) {
     next(err);
   }
@@ -119,12 +122,19 @@ playerRouter.put('/categories/mine', requireUser, requirePhase('categories_submi
     const userId = req.user.id;
     db.exec('BEGIN');
     try {
-      const own = new Set(listMine(db, userId).map((c) => c.id));
+      const names = new Map(listMine(db, userId).map((c) => [c.id, c.name]));
+      const own = new Set(names.keys());
       const keep = new Set();
       for (const it of items) {
         if (it.id === null) continue;
         if (!Number.isInteger(it.id) || !own.has(it.id) || keep.has(it.id)) throw new HttpError(400, 'bad_category');
         keep.add(it.id);
+      }
+      // Słowo dodane po zgłoszeniu nie blokuje zapisu niezmienionej nazwy (taką kategorię odrzuca admin).
+      for (const it of items) {
+        if (it.id !== null && names.get(it.id) === it.name) continue;
+        const word = findBlocked(db, it.name);
+        if (word) throw new HttpError(400, 'blocked_word', { word, name: it.name });
       }
       for (const id of own) {
         if (keep.has(id)) continue;
@@ -134,7 +144,10 @@ playerRouter.put('/categories/mine', requireUser, requirePhase('categories_submi
            UNION ALL SELECT 1 FROM song_rankings WHERE category_id = ? LIMIT 1`,
         ).get(id, id, id);
         if (used) db.prepare("UPDATE categories SET status = 'rejected', qualified = NULL WHERE id = ?").run(id);
-        else db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+        else {
+          db.prepare('DELETE FROM special_songs WHERE category_id = ?').run(id);
+          db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+        }
       }
       const update = db.prepare('UPDATE categories SET name = ?, description = ? WHERE id = ? AND author_id = ?');
       const insert = db.prepare('INSERT INTO categories (author_id, name, description, created_at) VALUES (?, ?, ?, ?)');
@@ -148,7 +161,7 @@ playerRouter.put('/categories/mine', requireUser, requirePhase('categories_submi
       db.exec('ROLLBACK');
       throw err;
     }
-    res.json({ categories: listMine(db, userId) });
+    res.json(mineView(db, userId));
   } catch (err) {
     next(err);
   }
@@ -219,9 +232,9 @@ playerRouter.get('/songs/mine', requireUser, requirePhase('songs_submit'), (req,
     const categories = qualifiedCategories(db).map((c) => {
       const tracks = Array.from({ length: n }, () => null);
       for (const row of mine.all(c.id, req.user.id, n)) tracks[row.slot] = trackFromRow(row);
-      return { ...c, tracks };
+      return { ...c, tracks: withMultipliers(db, c.id, tracks) };
     });
-    res.json({ categories });
+    res.json({ categories, hasSpecials: hasSpecials(db) });
   } catch (err) {
     next(err);
   }
@@ -269,7 +282,7 @@ playerRouter.put('/songs/:categoryId', requireUser, requirePhase('songs_submit')
       db.exec('ROLLBACK');
       throw err;
     }
-    res.json({ track });
+    res.json({ track: withMultipliers(db, cat.id, [track])[0] });
   } catch (err) {
     next(err);
   }

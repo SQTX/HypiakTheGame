@@ -981,3 +981,25 @@ body[data-view="login"] .login-panel {
 .song-line:last-child { border-bottom: 0; }
 .song-line__body { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
 .export-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* ---------- „Kolejna edycja” (D18) ---------- */
+.chip { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-pill); background: var(--surface-hover); font-size: 0.875rem; font-weight: 700; overflow-wrap: anywhere; }
+.chip:has(.chip__remove) { padding-right: 0; }
+.chip__remove { width: var(--tap); height: var(--tap); background: none; border: 0; color: var(--muted); font: inherit; font-size: 1.25rem; cursor: pointer; }
+.chip__remove:hover { color: var(--text); }
+.input-row { display: flex; gap: var(--space-2); }
+.input-row .input { flex: 1; min-width: 0; }
+.notice { padding: var(--space-3); border-radius: var(--radius); background: var(--accent-soft); }
+.plain-list { margin: 0; padding-left: 1.25em; }
+.edition-cats { list-style: none; margin: 0; padding: 0; }
+.edition-cat { scroll-margin-top: 130px; padding-block: var(--space-4); border-top: 1px solid var(--border); }
+.edition-cat__name { font-size: 1rem; font-weight: 800; }
+.mult { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 700; }
+.input--mult { width: 5em; text-align: center; }
+.picker { padding: var(--space-3); border-radius: var(--radius); background: var(--surface-2); }
+.picker .input { background: var(--surface-hover); }
+.result-list--scroll { max-height: 320px; overflow-y: auto; }
+.edition-past summary::before, .picker summary::before { content: "▸"; color: var(--muted); }
+.edition-past[open] > summary::before, .picker [open] > summary::before { content: "▾"; }
+.edition-past summary, .picker summary { min-height: var(--tap); display: flex; align-items: center; flex-wrap: wrap; gap: 0 0.35em; cursor: pointer; }
+.picker details[open] summary { margin-bottom: var(--space-2); }

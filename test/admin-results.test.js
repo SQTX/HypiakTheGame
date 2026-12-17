@@ -181,7 +181,7 @@ test('songs, results lock/unlock with duplicate split, CSV export lock', async (
     assert.equal(r.headers.get('content-disposition'), 'attachment; filename="hypiak-players.csv"');
     assert.equal(r.text, '﻿miejsce;gracz;login;punkty\r\n1;ALICE;alice;3,5\r\n1;BOBBY;bobby;3,5\r\n3;CAROL;carol;1\r\n');
     r = await call('GET', '/api/admin/export/songs.csv');
-    assert.equal(r.text.split('\r\n')[1], 'Jedna;1;Tytuł 1;"Art; X";Alb;2000;mock-001;ALICE, BOBBY;7;3,5');
+    assert.equal(r.text.split('\r\n')[1], 'Jedna;1;Tytuł 1;"Art; X";Alb;2000;mock-001;ALICE, BOBBY;7;1;7;3,5');
     r = await call('GET', '/api/admin/export/song-rankings.csv');
     assert.deepEqual(r.text.split('\r\n').slice(0, 3), [
       '﻿głosujący;kategoria;pozycja;tytuł;wykonawcy;spotify_id;punkty',

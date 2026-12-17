@@ -322,13 +322,13 @@ const CSV_KINDS = {
   },
   songs: {
     results: true,
-    columns: [['kategoria', 'category'], ['miejsce', 'place'], ['tytuł', 'title'], ['wykonawcy', 'artists'], ['album', 'album'], ['rok', 'year'], ['spotify_id', 'spotifyId'], ['zgłaszający', 'submitters'], ['punkty', 'points'], ['punkty na osobę', 'perSubmitter']],
+    columns: [['kategoria', 'category'], ['miejsce', 'place'], ['tytuł', 'title'], ['wykonawcy', 'artists'], ['album', 'album'], ['rok', 'year'], ['spotify_id', 'spotifyId'], ['zgłaszający', 'submitters'], ['punkty przed mnożnikiem', 'basePoints'], ['mnożnik', 'multiplier'], ['punkty', 'points'], ['punkty na osobę', 'perSubmitter']],
     rows: (db) =>
       computeResults(db).categories.flatMap((c) =>
         withPlaces(c.songs).map((s) => ({
           category: c.name, place: s.place, title: s.track.title, artists: s.track.artists, album: s.track.album, year: s.track.year,
           spotifyId: s.track.spotifyId, submitters: s.submitters.map((x) => x.displayName).join(', '),
-          points: formatNumber(s.points), perSubmitter: formatNumber(s.pointsPerSubmitter),
+          basePoints: formatNumber(s.basePoints), multiplier: formatNumber(s.multiplier), points: formatNumber(s.points), perSubmitter: formatNumber(s.pointsPerSubmitter),
         })),
       ),
   },

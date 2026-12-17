@@ -3,7 +3,7 @@
 // puste — przycisk „Wybierz piosenkę”. Otwarta jest naraz tylko jedna wyszukiwarka na całej stronie (na starcie
 // pierwsze puste miejsce). Wyszukiwanie: debounce 300 ms, min. 2 znaki, poprzednie zapytanie jest przerywane.
 
-import { errorMessage, errorView, h, loadingView, messageCard, plural, toast, trackCover, trackMeta } from '../ui.js';
+import { errorMessage, errorView, h, isSpecial, loadingView, messageCard, multiplierLabel, plural, toast, trackCover, trackMeta } from '../ui.js';
 
 const MIN_QUERY = 2;
 const DEBOUNCE_MS = 300;
@@ -28,8 +28,8 @@ export function mount(container, ctx) {
     container.replaceChildren(loadingView());
     ctx
       .api('GET', '/api/songs/mine')
-      .then(({ categories }) => {
-        if (!ctx.signal.aborted) renderList(container, ctx, categories, load);
+      .then(({ categories, hasSpecials }) => {
+        if (!ctx.signal.aborted) renderList(container, ctx, categories, hasSpecials, load);
       })
       .catch((err) => {
         if (!ctx.signal.aborted && !err.handled) container.replaceChildren(errorView(err, load));
@@ -38,7 +38,7 @@ export function mount(container, ctx) {
   load();
 }
 
-function renderList(container, ctx, categories, reload) {
+function renderList(container, ctx, categories, hasSpecials, reload) {
   const perCategory = categories[0]?.tracks.length ?? ctx.state.settings?.songsPerCategory ?? 1;
   const intro = h(
     'div',
@@ -97,6 +97,7 @@ function renderList(container, ctx, categories, reload) {
       { class: 'stack' },
       intro,
       h('div', { class: 'progress-block' }, h('p', null, 'Wybrano ', summary), bar),
+      hasSpecials && h('p', { class: 'muted small' }, 'Piosenka z oznaczeniem „punkty × …” jest w tej kategorii liczona inaczej, np. dlatego, że była w poprzedniej edycji. Możesz ją wybrać, ale jej punkty zostaną przemnożone.'),
       h('ul', { class: 'card-list' }, cards),
     ),
   );
@@ -175,7 +176,7 @@ function createSlot(cat, index, n, ctx, { open, onSaved, onGone, takenBy, afterP
           'div',
           { class: 'track-row' },
           trackCover(track),
-          h('div', { class: 'track-row__text' }, h('div', { class: 'track-row__title' }, track.title), h('div', { class: 'muted small' }, trackMeta(track))),
+          h('div', { class: 'track-row__text' }, h('div', { class: 'track-row__title' }, track.title), h('div', { class: 'muted small' }, trackMeta(track)), isSpecial(track.multiplier) && h('span', null, h('span', { class: 'badge badge--accent' }, multiplierLabel(track.multiplier)))),
         ),
         h(
           'div',
@@ -208,7 +209,7 @@ function createSlot(cat, index, n, ctx, { open, onSaved, onGone, takenBy, afterP
       searching = false;
       manual = false;
       render();
-      toast('Zapisano');
+      toast(isSpecial(track?.multiplier) ? `Zapisano. Uwaga: ${multiplierLabel(track.multiplier)}` : 'Zapisano', { duration: isSpecial(track?.multiplier) ? 5000 : 3200 });
       onSaved();
       afterPick?.();
     } catch (err) {
@@ -323,7 +324,7 @@ function createSlot(cat, index, n, ctx, { open, onSaved, onGone, takenBy, afterP
       const onAbort = () => controller.abort();
       signal.addEventListener('abort', onAbort, { once: true });
       try {
-        const { tracks } = await ctx.api('GET', `/api/music/search?q=${encodeURIComponent(q)}`, undefined, { signal: controller.signal });
+        const { tracks } = await ctx.api('GET', `/api/music/search?q=${encodeURIComponent(q)}&category=${cat.id}`, undefined, { signal: controller.signal });
         if (controller.signal.aborted || signal.aborted) return;
         status.textContent = tracks.length ? '' : 'Brak wyników';
         const taken = takenBy(self);
@@ -342,6 +343,7 @@ function createSlot(cat, index, n, ctx, { open, onSaved, onGone, takenBy, afterP
                   { class: 'track-row__text' },
                   h('span', { class: 'track-row__title' }, t.title),
                   h('span', { class: 'muted small' }, trackMeta(t)),
+                  isSpecial(t.multiplier) && h('span', null, h('span', { class: 'badge badge--accent' }, multiplierLabel(t.multiplier))),
                   already && h('span', { class: 'small' }, 'Już wybrana w tej kategorii'),
                 ),
               ),

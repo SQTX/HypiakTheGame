@@ -7,12 +7,15 @@ import { chmodSync, closeSync, mkdirSync, openSync, readdirSync, rmSync, statSyn
 import path from 'node:path';
 import { inTransaction } from '../db.js';
 import { HttpError } from '../http-error.js';
+import { archiveEdition } from './edition.js';
+import { advanceIfDue } from './phases.js';
 import { stamp } from '../../scripts/backup.js';
 
 export const RESET_CONFIRM = 'RESET';
 
-// Kolejność ważna przez klucze obce: najpierw tabele zależne. Tabela settings (zasady gry) celowo zostaje.
-const GAME_TABLES = ['song_rankings', 'submissions', 'category_votes', 'categories', 'tracks', 'phase_schedule', 'phase_log'];
+// Kolejność ważna przez klucze obce: najpierw tabele zależne. Celowo zostają: settings (zasady gry),
+// blocked_words oraz archiwum edycji (editions, past_songs).
+const GAME_TABLES = ['special_songs', 'song_rankings', 'submissions', 'category_votes', 'categories', 'tracks', 'phase_schedule', 'phase_log'];
 
 // Kopie przed resetem: hypiak-przed-resetem-RRRR-MM-DD-GGmmss-<6 hex>.db. Zawierają jawne PIN-y,
 // więc plik 0600, katalog 0700. Zostaje KEEP_RESET_BACKUPS najnowszych (tylko pliki dokładnie w tym formacie).
@@ -76,6 +79,8 @@ export async function resetGame(db, { now = new Date(), backupDir = null, suffix
   const backupPath = backupDir ? await writeBackup(db, backupDir, now, suffix) : null;
   try {
     inTransaction(db, () => {
+      advanceIfDue(db, now); // termin głosowania mógł minąć przed chwilą — wtedy gra jest już zakończona
+      archiveEdition(db, now); // tylko zakończona gra
       for (const t of GAME_TABLES) db.prepare(`DELETE FROM ${t}`).run();
       db.prepare("UPDATE game SET phase = 'setup', updated_at = ? WHERE id = 1").run(now.toISOString());
     });

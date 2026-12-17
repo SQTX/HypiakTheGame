@@ -1,7 +1,7 @@
 // Zakładka „Wyniki i eksport”: wyniki widoczne dla admina dopiero po własnych rankingach (albo po fazie końcowej),
 // plus pliki CSV do pobrania.
 
-import { PHASE_LABELS, errorView, formatPoints as fmt, h, loadingView, toast, trackMeta } from '../ui.js';
+import { PHASE_LABELS, errorView, formatPoints as fmt, h, isSpecial, loadingView, toast, trackMeta } from '../ui.js';
 
 const EXPORTS = [
   ['categories', 'Kategorie (wyniki głosowania)'],
@@ -95,7 +95,7 @@ export async function mount(container, ctx) {
           'tr',
           null,
           h('td', { class: 'num', 'data-label': 'Miejsce' }, s.place),
-          h('td', { 'data-label': 'Piosenka' }, h('strong', null, s.track.title), h('br'), h('span', { class: 'muted small' }, trackMeta(s.track))),
+          h('td', { 'data-label': 'Piosenka' }, h('div', null, h('strong', null, s.track.title), h('br'), h('span', { class: 'muted small' }, trackMeta(s.track)), isSpecial(s.multiplier) && [' ', h('span', { class: 'badge badge--accent' }, `${fmt(s.basePoints)} pkt × ${fmt(s.multiplier)}`)])),
           h('td', { 'data-label': 'Zgłaszający' }, s.submitters.map((x) => x.displayName).join(', '), s.submitters.length > 1 && [' ', h('span', { class: 'badge badge--accent' }, 'wspólna')]),
           h('td', { class: 'num', 'data-label': 'Punkty' }, fmt(s.points), s.submitters.length > 1 && h('span', { class: 'muted small' }, ` (${fmt(s.pointsPerSubmitter)} na osobę)`)),
         ),

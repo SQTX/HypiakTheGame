@@ -5,6 +5,7 @@ import { loadUser, requireAdmin, requireUser } from './auth.js';
 import { HttpError } from './http-error.js';
 import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
+import { editionRouter } from './routes/edition.js';
 import { musicRouter } from './routes/music.js';
 import { playerRouter } from './routes/player.js';
 
@@ -42,6 +43,7 @@ export function createApp({ db, music, clock = { now: () => new Date() }, backup
   app.use('/api', authRouter);
   app.use('/api', musicRouter);
   app.use('/api', playerRouter);
+  app.use('/api/admin/edition', requireUser, requireAdmin, editionRouter);
   app.use('/api/admin', requireUser, requireAdmin, adminRouter);
 
   app.use('/api', (_req, res) => {
@@ -59,7 +61,7 @@ export function createApp({ db, music, clock = { now: () => new Date() }, backup
         : status >= 500 ? 'internal_error'
           : typeof err.code === 'string' ? err.code : status === 413 ? 'payload_too_large' : 'bad_request';
     if (status >= 500) console.error('[hypiak]', err);
-    res.status(status).json({ error: code });
+    res.status(status).json({ error: code, ...(err instanceof HttpError ? err.details : null) });
   });
 
   return app;

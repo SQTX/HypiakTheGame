@@ -10,6 +10,7 @@
 import { api } from '../api.js';
 import { errorView, h, loadingView } from '../ui.js';
 import * as categories from './categories.js';
+import * as edition from './edition.js';
 import * as game from './game.js';
 import * as progress from './progress.js';
 import * as results from './results.js';
@@ -24,6 +25,7 @@ const TABS = [
   { id: 'progress', label: 'Postęp', module: progress },
   { id: 'categories', label: 'Kategorie', module: categories },
   { id: 'songs', label: 'Piosenki', module: songs },
+  { id: 'edition', label: 'Kolejna edycja', module: edition },
   { id: 'results', label: 'Wyniki i eksport', module: results },
 ];
 const STORAGE_KEY = 'hypiak-admin-tab';

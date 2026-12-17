@@ -149,6 +149,7 @@ lub jest za blisko, panel wymaga podania nowego (i ewentualnie przesunięcia kol
 - Każdy endpoint gracza sprawdza fazę i zwraca tylko dane dozwolone w tej fazie. Punkty i wyniki
   są liczone i zwracane wyłącznie przez endpointy admina (anty-cel nr 1).
 - **D15** — gra działa po HTTP na samym adresie IP VPS (bez domeny, bez szyfrowania). Świadoma decyzja twórców: luźna gra, ryzyko akceptowane. Ciasteczko sesji bez flagi `Secure`. Jeśli kiedyś pojawi się domena — certbot jest już w skrypcie VPS.
+- **D18 — kolejna edycja:** zablokowane słowa w kategoriach, mnożniki punktów dla oznaczonych piosenek, archiwum gier — patrz [projekt](2026-12-17-kolejna-edycja-design.md).
 - **D16 — reset gry:** tylko admin, po wpisaniu `RESET`. Kasuje dane rozgrywki (kategorie, głosy, piosenki, rankingi,
   harmonogram, historię faz) i wraca do fazy `setup`; konta, PIN-y, sesje i zasady gry zostają. Przed kasowaniem serwer
   robi kopię bazy `backups/hypiak-przed-resetem-RRRR-MM-DD-GGmmss-<losowe>.db` (plik 0600, katalog 0700, nigdy nie

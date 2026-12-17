@@ -36,6 +36,12 @@ DB_PATH=data/demo-wyniki.db PORT=3001 npm run dev                   # http://127
 
 Żeby powtórzyć galę, ustaw w panelu admina (zakładka „Gra”) nowy termin „Start gali z wynikami”.
 
+## Kolejna edycja gry
+
+1. Po zakończonej grze zresetuj ją w panelu admina (zakładka „Gra”). Piosenki z tej gry trafią do archiwum; konta, PIN-y i zablokowane słowa zostają.
+2. W zakładce „Kolejna edycja” zablokuj tematy kategorii słowami kluczowymi (przed startem albo w trakcie zgłaszania kategorii).
+3. Po głosowaniu na kategorie oznacz tam piosenki z mnożnikiem punktów (do końca zgłaszania piosenek).
+
 ## VPS (OVH) — pierwsze wdrożenie
 
 Debian 12+ (działa też na Ubuntu 24.04). Gra działa **tylko po HTTP, na adresie IP serwera** — to świadoma decyzja (bez domeny i TLS).

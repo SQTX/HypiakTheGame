@@ -63,6 +63,10 @@ const pointsFormat = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 2 }
 /** Punkty po polsku, najwyżej 2 miejsca po przecinku: 24.5 → „24,5”. */
 export const formatPoints = (n) => pointsFormat.format(Math.round((Number(n) + Number.EPSILON) * 100) / 100);
 
+/** Oznaczenie piosenki inaczej punktowanej: „punkty × 0,5”. */
+export const multiplierLabel = (m) => `punkty × ${formatPoints(m)}`;
+export const isSpecial = (m) => typeof m === 'number' && m !== 1;
+
 // ---------- daty ----------
 
 const formatters = new Map();
